@@ -38,7 +38,14 @@ export const HeartRateSource: React.FC<{ e: RunEngine }> = ({ e }) => {
   useEffect(() => () => { stopScan.current?.(); }, []);
 
   const connected = monitor.status === 'connected' || monitor.status === 'reconnecting';
-  const last = lastHeartRateDevice();
+  // The strap used last time is kept in the phone's storage. It is read into
+  // state, not while the panel is drawn: the app is built with React's compiler,
+  // which would keep the first answer, so after a first connect and disconnect
+  // the button would still say "Connect monitor" and scan again. A connect is
+  // what changes it, so it is read again whenever the monitor's status changes;
+  // by the time the monitor is off again the strap has been saved.
+  const [last, setLast] = useState<HeartRateDevice | null>(() => lastHeartRateDevice());
+  useEffect(() => { setLast(lastHeartRateDevice()); }, [monitor.status]);
 
   const scan = () => {
     setProblem(null);
