@@ -26,7 +26,7 @@ const APPEARANCE: { value: ThemeMode; label: string }[] = [
 const useStyles = themed((t) => StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: t.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  initials: { fontFamily: font.display, fontSize: 26, color: t.accent },
+  initials: { fontFamily: font.headline, fontSize: 24, color: t.accent },
   who: { flex: 1, gap: 2 },
   name: { fontSize: 18, fontWeight: '800', color: t.text },
   email: { fontSize: 14, color: t.dim },

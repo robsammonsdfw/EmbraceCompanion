@@ -18,9 +18,9 @@ const useStyles = themed((t) => StyleSheet.create({
   fill: { flex: 1 },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
   body: { flex: 1, justifyContent: 'center', padding: 24, gap: 14 },
-  brand: { fontFamily: font.display, fontSize: 52, lineHeight: 52, color: t.text, textTransform: 'uppercase' },
+  brand: { fontFamily: font.headline, fontSize: 33, lineHeight: 38, color: t.text, textTransform: 'uppercase' },
   ai: { color: t.accent },
-  sub: { fontFamily: font.displayBold, fontSize: 22, letterSpacing: 3, color: t.dim, textTransform: 'uppercase', marginBottom: 6 },
+  sub: { fontFamily: font.semiBold, fontSize: 15, letterSpacing: 5, color: t.dim, textTransform: 'uppercase', marginBottom: 6 },
   input: {
     backgroundColor: t.card, borderRadius: radius.button, paddingHorizontal: 16, paddingVertical: 16,
     fontSize: 16, color: t.text, ...t.raised,
@@ -62,7 +62,7 @@ export function SignIn({ notice }: { notice?: string | null }) {
       <SafeAreaView style={s.fill}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
           <View style={s.body}>
-            <Text style={s.brand}>EmbraceHealth<Text style={s.ai}>AI</Text></Text>
+            <Text style={s.brand} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>EmbraceHealth<Text style={s.ai}>AI</Text></Text>
             <Text style={s.sub}>Companion</Text>
             <Body muted>Sign in with your EmbraceHealthAI account. Opening the Companion from EmbraceHealthAI or iStride signs you in automatically.</Body>
 

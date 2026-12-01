@@ -4,6 +4,17 @@ import {
   BarlowCondensed_800ExtraBold_Italic,
   useFonts,
 } from '@expo-google-fonts/barlow-condensed';
+import {
+  Outfit_100Thin,
+  Outfit_200ExtraLight,
+  Outfit_300Light,
+  Outfit_400Regular,
+  Outfit_500Medium,
+  Outfit_600SemiBold,
+  Outfit_700Bold,
+  Outfit_800ExtraBold,
+  Outfit_900Black,
+} from '@expo-google-fonts/outfit';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -22,6 +33,14 @@ import { processUploads, startUploads } from '@/shell/uploads';
 // A tool opened from a link still has Home behind it, so Back works.
 export const unstable_settings = { initialRouteName: 'index' };
 
+// The names here are the names in theme.ts (font.*): Outfit for names and
+// headlines, thin to black, and Barlow Condensed for numbers.
+const FONTS = {
+  Outfit_100Thin, Outfit_200ExtraLight, Outfit_300Light, Outfit_400Regular, Outfit_500Medium,
+  Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold, Outfit_900Black,
+  BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold_Italic,
+};
+
 // Keep the splash up until the fonts are in, so numbers never jump.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -29,7 +48,7 @@ export default function RootLayout() {
   const t = useTheme();
   const session = useSession();
   const link = useLinkSignIn();
-  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold_Italic });
+  const [fontsLoaded, fontError] = useFonts(FONTS);
 
   useEffect(() => {
     void loadSession();

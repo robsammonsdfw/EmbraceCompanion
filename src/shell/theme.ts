@@ -10,7 +10,9 @@
 //   const t = useTheme()                     the current palette, re-renders on change
 //   const useStyles = themed((t) => StyleSheet.create({...}))
 //   const s = useStyles()                    inside a component; cached per palette
-//   font.display / font.displayBold          condensed numbers and headlines
+//   font.headline / font.title               names and headlines (Outfit)
+//   font.thin … font.black                   Outfit by weight, for anything else
+//   font.display / font.displayBold          condensed numbers
 // ============================================================================
 
 import { useSyncExternalStore } from 'react';
@@ -117,8 +119,34 @@ export const light: Palette = {
 
 export const radius = { card: 24, tile: 20, button: 18, pill: 999 } as const;
 
-/** Condensed sports type for numbers and headlines (loaded in src/app/_layout.tsx). */
+/**
+ * The app's type (loaded in src/app/_layout.tsx).
+ *
+ * Outfit, upright, for names, headlines and titles. Every weight from thin to
+ * black is loaded, so a screen picks the weight by name. Each weight is its
+ * own font file: set `fontFamily` to one of these and never add `fontWeight`
+ * or `fontStyle` to it (Android would then fall back to the system font).
+ *
+ * Barlow Condensed for numbers, where digits have to stay narrow.
+ */
 export const font = {
+  /** A member's name, the title on a hero card, a screen's one big line. */
+  headline: 'Outfit_800ExtraBold',
+  /** Smaller titles: a tile, a sub-heading. */
+  title: 'Outfit_700Bold',
+
+  // Outfit by weight, thin to black.
+  thin: 'Outfit_100Thin',
+  extraLight: 'Outfit_200ExtraLight',
+  light: 'Outfit_300Light',
+  regular: 'Outfit_400Regular',
+  medium: 'Outfit_500Medium',
+  semiBold: 'Outfit_600SemiBold',
+  bold: 'Outfit_700Bold',
+  extraBold: 'Outfit_800ExtraBold',
+  black: 'Outfit_900Black',
+
+  // Condensed numbers.
   display: 'BarlowCondensed_800ExtraBold_Italic',
   displayBold: 'BarlowCondensed_700Bold',
   displayMedium: 'BarlowCondensed_600SemiBold',

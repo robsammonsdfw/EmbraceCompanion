@@ -82,5 +82,9 @@ Dark in Settings.
   keeps them current.
 - **Never hard-code a colour.** Every colour comes from the theme, except white text on a vivid
   fill, which stays white in both themes.
-- **Numbers and headlines** use `font.display` (Barlow Condensed ExtraBold Italic). Don't combine
-  it with `fontWeight` or `fontStyle`.
+- **Names and headlines** use `font.headline` (Outfit ExtraBold) and smaller titles `font.title`
+  (Outfit Bold). Rob chose Outfit, upright, on Nov 30, 2026: no slanted type for headlines.
+  Every Outfit weight is loaded, `font.thin` to `font.black`, for anything else.
+- **Numbers** use `font.display` (Barlow Condensed), which keeps digits narrow.
+- **Never combine a `font.*` name with `fontWeight` or `fontStyle`.** Each weight is its own font
+  file; the weight is in the name.

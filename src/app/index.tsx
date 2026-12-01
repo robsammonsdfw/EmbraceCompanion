@@ -42,15 +42,15 @@ const useHour = () => {
 
 const useStyles = themed((t) => StyleSheet.create({
   hello: { fontSize: 15, fontWeight: '600', color: t.dim },
-  name: { fontFamily: font.display, fontSize: 44, lineHeight: 46, color: t.text, textTransform: 'uppercase', marginTop: -2 },
+  name: { fontFamily: font.headline, fontSize: 40, lineHeight: 44, color: t.text, textTransform: 'uppercase', marginTop: -2 },
   heroLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 1.6, color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase' },
-  heroTitle: { fontFamily: font.display, fontSize: 46, lineHeight: 46, color: '#FFFFFF', textTransform: 'uppercase' },
+  heroTitle: { fontFamily: font.headline, fontSize: 40, lineHeight: 42, color: '#FFFFFF', textTransform: 'uppercase' },
   heroNote: { fontSize: 14, color: 'rgba(255,255,255,0.9)', maxWidth: '85%' },
   heroGo: { position: 'absolute', right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   quick: { flexDirection: 'row', gap: 10 },
   quickTile: { flex: 1, backgroundColor: t.card, borderRadius: radius.tile, paddingVertical: 18, alignItems: 'center', gap: 8, ...t.raised },
   quickIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  quickText: { fontFamily: font.displayBold, fontSize: 18, letterSpacing: 1, color: t.text, textTransform: 'uppercase' },
+  quickText: { fontFamily: font.title, fontSize: 15, letterSpacing: 1, color: t.text, textTransform: 'uppercase' },
   version: { textAlign: 'center', fontSize: 12, color: t.faint },
 }));
 
@@ -65,7 +65,7 @@ export default function Home() {
     <Screen>
       <View>
         <Text style={s.hello}>{greeting(hour)}</Text>
-        {first ? <Text style={s.name} numberOfLines={1}>{first}</Text> : null}
+        {first ? <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{first}</Text> : null}
       </View>
 
       {/* "Resume or finish the run you started at…", when one was cut off. */}

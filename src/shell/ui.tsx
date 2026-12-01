@@ -16,7 +16,7 @@ const useStyles = themed((t) => StyleSheet.create({
   fill: { flex: 1 },
   card: { backgroundColor: t.card, borderRadius: radius.card, padding: 18, gap: 10, ...t.raised },
   title: { fontSize: 20, fontWeight: '800', color: t.text, letterSpacing: -0.3 },
-  hero: { fontFamily: font.display, fontSize: 40, lineHeight: 42, color: t.text, textTransform: 'uppercase' },
+  hero: { fontFamily: font.headline, fontSize: 36, lineHeight: 40, color: t.text, textTransform: 'uppercase' },
   label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', color: t.faint },
   body: { fontSize: 15, lineHeight: 22, color: t.text },
   muted: { color: t.dim },
@@ -87,7 +87,7 @@ export const GradientCard: React.FC<{ children: React.ReactNode; style?: ViewSty
 };
 
 export const Title: React.FC<{ children: React.ReactNode; style?: TextStyle }> = ({ children, style }) => <Text style={[useStyles().title, style]}>{children}</Text>;
-/** Big condensed headline. */
+/** A screen's one big line, in the headline font. */
 export const Hero: React.FC<{ children: React.ReactNode; style?: TextStyle }> = ({ children, style }) => <Text style={[useStyles().hero, style]}>{children}</Text>;
 export const Label: React.FC<{ children: React.ReactNode; style?: TextStyle }> = ({ children, style }) => <Text style={[useStyles().label, style]}>{children}</Text>;
 export const Body: React.FC<{ children: React.ReactNode; muted?: boolean; style?: TextStyle }> = ({ children, muted, style }) => {
