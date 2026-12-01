@@ -34,6 +34,10 @@ const config = {
   slug: 'embracehealthai-companion',
   version: '1.1.0',
   orientation: 'portrait',
+  // A phone app only. Without this line Expo counts the web as a platform too,
+  // and `eas update` (which publishes for every platform) stops with "you're
+  // trying to use web support" because the web packages aren't installed.
+  platforms: ['ios', 'android'],
   icon: './assets/images/icon.png',
   // For development builds only. The web apps never open the Companion with
   // this scheme; they use https://go.embracehealth.ai links.
