@@ -12,7 +12,7 @@
 //   const s = useStyles()                    inside a component; cached per palette
 //   font.headline / font.title               names and headlines (Outfit)
 //   font.thin … font.black                   Outfit by weight, for anything else
-//   font.display / font.displayBold          condensed numbers
+//   font.display / font.displayBold          condensed, upright: numbers and the live dashboard
 // ============================================================================
 
 import { useSyncExternalStore } from 'react';
@@ -127,7 +127,10 @@ export const radius = { card: 24, tile: 20, button: 18, pill: 999 } as const;
  * own font file: set `fontFamily` to one of these and never add `fontWeight`
  * or `fontStyle` to it (Android would then fall back to the system font).
  *
- * Barlow Condensed for numbers, where digits have to stay narrow.
+ * Barlow Condensed, upright, for numbers, and for the words read at a glance
+ * beside them while moving (the live dashboard's labels and big buttons): it
+ * is narrow, so the same room holds bigger type. Never the slanted cut: Rob
+ * dropped it on Nov 30, 2026.
  */
 export const font = {
   /** A member's name, the title on a hero card, a screen's one big line. */
@@ -147,7 +150,7 @@ export const font = {
   black: 'Outfit_900Black',
 
   // Condensed numbers.
-  display: 'BarlowCondensed_800ExtraBold_Italic',
+  display: 'BarlowCondensed_800ExtraBold',
   displayBold: 'BarlowCondensed_700Bold',
   displayMedium: 'BarlowCondensed_600SemiBold',
 } as const;

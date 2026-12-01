@@ -260,7 +260,7 @@ function Finished({ clientRunId, title }: { clientRunId: string; title: string }
     <SafeAreaView style={st.page} edges={['bottom', 'left', 'right']}>
       <Stack.Screen options={{ title }} />
       <ScrollView contentContainerStyle={st.body}>
-        <Text style={[st.question, { fontFamily: font.display, fontSize: 44, color: ink.tealSoft, textTransform: 'uppercase' }]}>{activityLabel(live?.activity.setup.mode)} finished</Text>
+        <Text style={[st.question, { fontFamily: font.headline, fontWeight: 'normal', fontSize: 34, lineHeight: 38, color: ink.tealSoft, textTransform: 'uppercase' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{activityLabel(live?.activity.setup.mode)} finished</Text>
         {e && (
           <Row>
             <Panel style={{ flex: 1, alignItems: 'center' }}><Text style={[s.tileLabel, { color: ink.faint }]}>Distance</Text><Text style={st.total}>{distanceText(e)} <Text style={{ fontSize: 16, color: ink.faint }}>{distUnit(e.cfg.unit)}</Text></Text></Panel>

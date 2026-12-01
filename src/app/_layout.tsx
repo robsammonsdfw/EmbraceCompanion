@@ -1,7 +1,7 @@
 import {
   BarlowCondensed_600SemiBold,
   BarlowCondensed_700Bold,
-  BarlowCondensed_800ExtraBold_Italic,
+  BarlowCondensed_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/barlow-condensed';
 import {
@@ -38,7 +38,7 @@ export const unstable_settings = { initialRouteName: 'index' };
 const FONTS = {
   Outfit_100Thin, Outfit_200ExtraLight, Outfit_300Light, Outfit_400Regular, Outfit_500Medium,
   Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold, Outfit_900Black,
-  BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold_Italic,
+  BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold,
 };
 
 // Keep the splash up until the fonts are in, so numbers never jump.

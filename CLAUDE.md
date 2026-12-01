@@ -85,6 +85,8 @@ Dark in Settings.
 - **Names and headlines** use `font.headline` (Outfit ExtraBold) and smaller titles `font.title`
   (Outfit Bold). Rob chose Outfit, upright, on Nov 30, 2026: no slanted type for headlines.
   Every Outfit weight is loaded, `font.thin` to `font.black`, for anything else.
-- **Numbers** use `font.display` (Barlow Condensed), which keeps digits narrow.
+- **Numbers** use `font.display` (Barlow Condensed ExtraBold, upright), which keeps digits narrow.
+  So do the words read at a glance beside them on the live dashboard (phase names, Pause, Stop).
+  The slanted cut is gone and isn't loaded.
 - **Never combine a `font.*` name with `fontWeight` or `fontStyle`.** Each weight is its own font
   file; the weight is in the name.

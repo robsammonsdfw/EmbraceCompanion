@@ -53,7 +53,7 @@ const when = (at: number) => new Date(at).toLocaleDateString(undefined, { month:
 
 const useStyles = themed((t) => StyleSheet.create({
   heroLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 1.6, color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase' },
-  heroTitle: { fontFamily: font.display, fontSize: 42, lineHeight: 42, color: '#FFFFFF', textTransform: 'uppercase' },
+  heroTitle: { fontFamily: font.headline, fontSize: 34, lineHeight: 38, color: '#FFFFFF', textTransform: 'uppercase' },
   heroNote: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.92)' },
   scoreRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   score: { fontFamily: font.display, fontSize: 64, lineHeight: 64, color: t.accent, fontVariant: ['tabular-nums'] },
