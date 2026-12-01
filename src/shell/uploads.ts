@@ -59,21 +59,40 @@ const table = () => {
   return db();
 };
 
+// Counts every change to the queue. emit() must follow every write to the
+// table: the count is how a screen knows to read an upload again.
 let version = 0;
 const listeners = new Set<() => void>();
 const emit = () => { version += 1; listeners.forEach((l) => l()); };
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+const changeCount = () => version;
 
 const parse = (text: string | null) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
 
+/** One upload as it stands in the queue right now. For code that runs outside a screen. */
 export const getUpload = (key: string): UploadStatus | null => {
   const r = table().getFirstSync<Row>('SELECT * FROM upload_queue WHERE key = ?', key);
   return r ? { status: r.status as UploadStatus['status'], result: parse(r.result), error: r.error, attempts: r.attempts } : null;
 };
 
-/** Re-renders when any upload changes. */
-export const useUpload = (key: string | null) => {
-  useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => version, () => version);
-  return key ? getUpload(key) : null;
+/** An upload as it stood at one change count. See useUpload for why the count is passed in. */
+const uploadAt = (key: string, _changes: number) => getUpload(key);
+
+/**
+ * One upload's status, for a screen. The screen is drawn again, with the new
+ * status, whenever any upload changes.
+ *
+ * The status is worked out from the key AND the queue's change count, on
+ * purpose. The app is built with React's compiler (experiments.reactCompiler
+ * in app.config.js), which keeps the answer of anything worked out from values
+ * that have not changed. Read with the key alone, the status looked like
+ * something that never changes, so a screen kept the first answer and never
+ * saw an upload go from pending to done. The change count is the value that
+ * does change, and it must stay an input to the read.
+ */
+export const useUpload = (key: string | null): UploadStatus | null => {
+  const changes = useSyncExternalStore(subscribe, changeCount, changeCount);
+  return key ? uploadAt(key, changes) : null;
 };
 
 export const enqueueUpload = (job: UploadJob) => {
@@ -117,6 +136,7 @@ export const processUploads = async () => {
         const message = (e as Error).message;
         if (status === 401) {
           table().runSync('UPDATE upload_queue SET error = ? WHERE key = ?', message, job.key);
+          emit();
           break; // signed out; picks up again after sign-in
         }
         if (permanent(status)) {
