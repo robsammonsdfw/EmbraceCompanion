@@ -21,7 +21,7 @@ import { finish as openLink, safeReturnTo } from '@/shell/links';
 import { PermissionCard } from '@/shell/PermissionCard';
 import { font, radius, themed, useTheme } from '@/shell/theme';
 import { Body, Button, Card, GradientCard, Ionicons, Label, ListRow, Screen, Title, type IconName } from '@/shell/ui';
-import { retryUpload, useUpload } from '@/shell/uploads';
+import { getUpload, retryUpload, useUpload } from '@/shell/uploads';
 
 import { activityLabel, EXERCISE_MODES, kindOfMode, modeTitle, RUN_MODES } from './calc/activityTypes';
 import { calculatePace, formatClock, MPS_TO_KPH, MPS_TO_MPH } from './calc/constants';
@@ -84,7 +84,11 @@ const goalLines = (s: RunSetup): string[] => {
 
 /** A finished activity whose upload may still be waiting. */
 function UploadRow({ a }: { a: Activity }) {
-  const upload = useUpload(a.clientRunId);
+  // Reads the upload queue as it stands each time it is drawn (see the note in
+  // LiveScreen's Finished): the hook redraws this row, the status is read direct.
+  'use no memo';
+  useUpload(a.clientRunId);
+  const upload = getUpload(a.clientRunId);
   const [gone, setGone] = useState(false);
   if (gone || !upload) return null;
   const runId = (upload.result as { id?: number } | null)?.id ?? null;

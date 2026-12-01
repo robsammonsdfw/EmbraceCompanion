@@ -17,6 +17,14 @@
 // check or a typed number (HeartRate.tsx).
 // ============================================================================
 
+// The tracker (RunEngine) is one object whose numbers, splits and intervals
+// change inside it every second. The app is built with React's compiler, which
+// would otherwise keep the first answer of anything worked out from that
+// object (the splits list, calories, average speed, the off-route notice)
+// because the object itself never changes. This line turns that off for this
+// file, so everything here is read again each second.
+'use no memo';
+
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 

@@ -19,7 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RUN_APP_URL } from '@/shell/config';
 import { finish as openLink } from '@/shell/links';
 import { Ionicons } from '@/shell/ui';
-import { processUploads, retryUpload, useUpload } from '@/shell/uploads';
+import { getUpload, processUploads, retryUpload, useUpload } from '@/shell/uploads';
 
 import { activityLabel, modeTitle } from './calc/activityTypes';
 import { formatClock } from './calc/constants';
@@ -210,8 +210,15 @@ function LiveDashboard() {
 
 /** After Stop: the save, then Done to the report in iStride. */
 function Finished({ clientRunId, title }: { clientRunId: string; title: string }) {
+  // Reads the upload queue and the shots on the phone as they stand each time
+  // it is drawn, so the compiler must not hold on to an earlier answer.
+  'use no memo';
   const live = useLive();
-  const upload = useUpload(clientRunId);
+  // The shell's hook draws this screen again whenever an upload changes. The
+  // status itself is read straight from the queue: the hook is compiled to hand
+  // back its first answer for as long as the key stays the same.
+  useUpload(clientRunId);
+  const upload = getUpload(clientRunId);
   const e = live?.engine;
   const runId = (upload?.result as { id?: number } | null)?.id ?? null;
   const done = upload?.status === 'done' && runId !== null;
