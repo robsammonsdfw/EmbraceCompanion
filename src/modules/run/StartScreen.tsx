@@ -29,6 +29,7 @@ import { hiitPlanSummary } from './calc/hiit';
 import { isRunMode, RunMode, type Unit } from './calc/types';
 import { currentLive, interruptedActivity, startActivity, useLive } from './liveRun';
 import { Help, HelperLayer, HelperPill, useHelperScreen } from './helper/ui';
+import { GearChooser } from './GearChooser';
 import { RecoveryCard } from './RecoveryCard';
 import { sendWaitingShots, useShots } from './runcam/shots';
 import { defaultSetup, loadSetup, type RunSetup } from './setup';
@@ -121,6 +122,10 @@ function UploadRow({ a }: { a: Activity }) {
 
 type Ask = 'location' | 'motion' | 'bluetooth' | null;
 
+// Nothing chosen: every key left out, so iStride picks the member's defaults.
+const NO_GEAR: RunSetup['gear'] = {};
+const NO_NAMES: RunSetup['gear_names'] = { gear: null, ride_shoes: null, kit: null };
+
 export default function StartScreen() {
   const styles = useStyles();
   const t = useTheme();
@@ -138,6 +143,9 @@ export default function StartScreen() {
   const [ask, setAsk] = useState<Ask>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Gear changed on this screen. Dropped when the activity or the setup changes: it was for that one.
+  const [gearPick, setGearPick] = useState<{ gear: RunSetup['gear']; names: RunSetup['gear_names'] } | null>(null);
+  useEffect(() => { setGearPick(null); }, [mode, setupId]);
 
   useHelperScreen('start');
 
@@ -170,7 +178,9 @@ export default function StartScreen() {
     setProblem(null);
     try {
       if (currentLive() && currentLive()!.engine.finishedAt === null) { router.replace('/run/live'); return; }
-      const use = setup ?? (await defaultSetup(mode, unit));
+      const base = setup ?? (await defaultSetup(mode, unit));
+      // The gear changed on this screen, if any; the rest is what iStride's setup said, or iStride's defaults.
+      const use = gearPick ? { ...base, gear: gearPick.gear, gear_names: gearPick.names } : base;
       setPref('cues', cuesOn ? 'on' : 'off');
       setPref('steps', countSteps ? 'on' : 'off');
       await startActivity({ setup: use, returnTo, cuesOn, countSteps });
@@ -235,14 +245,8 @@ export default function StartScreen() {
             <Label>Goal</Label>
             {goalLines(setup).map((g) => <Body key={g}>{g}</Body>)}
           </View>
-          {(setup.gear_names.gear || setup.gear_names.ride_shoes || setup.gear_names.kit) && (
-            <View style={styles.rows}>
-              <Label>Gear</Label>
-              {setup.gear_names.gear && <Body>{kind === 'ride' ? 'Bike' : 'Shoes'}: {setup.gear_names.gear}</Body>}
-              {setup.gear_names.ride_shoes && <Body>Cycling shoes: {setup.gear_names.ride_shoes}</Body>}
-              {setup.gear_names.kit && <Body>Wearing: {setup.gear_names.kit}</Body>}
-            </View>
-          )}
+          <GearChooser mode={setup.mode} gear={gearPick?.gear ?? setup.gear} names={gearPick?.names ?? setup.gear_names}
+            onChange={(gear, names) => setGearPick({ gear, names })} />
           {(setup.fuel.eaten_kcal || setup.fuel.pre_run) ? (
             <View style={styles.rows}>
               <Label>Fuel</Label>
@@ -293,7 +297,9 @@ export default function StartScreen() {
               <Switch value={unit === 'metric'} onValueChange={(v) => { const u: Unit = v ? 'metric' : 'imperial'; setUnit(u); setPref('unit', u); }}
                 trackColor={{ true: t.accent, false: t.sunken }} />
             </View>
-            <Body muted style={{ fontSize: 13 }}>No route, no target and your default gear, the same as starting on iStride with nothing chosen. To pick a route, gear or a goal, start from iStride.</Body>
+            <Body muted style={{ fontSize: 13 }}>No route and no target, the same as starting on iStride with nothing chosen. To pick a route or a goal, start from iStride.</Body>
+            <GearChooser mode={mode} gear={gearPick?.gear ?? NO_GEAR} names={gearPick?.names ?? NO_NAMES}
+              onChange={(gear, names) => setGearPick({ gear, names })} />
           </Card>
         </>
       )}
