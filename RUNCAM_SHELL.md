@@ -3,9 +3,20 @@
 For the iStride session, which builds Runcam in `src/modules/run/`. Written Nov 23, 2026 by the
 main app session, from `RUNCAM_PLAN.md` section 6.
 
-**Status: built and typechecked, not yet run on a phone.** Rob's proof (Settings › Runcam proof in a
-test build) decides whether the clip export is fast enough. Don't build phase 4 on `exportClip`
-until he reports the result.
+**Status: proven on Rob's iPhone on Nov 30, 2026** (TestFlight build 1.1.0, Settings › Test tools ›
+Runcam proof):
+- a 30-second clip exported at 1080×1920 with 30 one-second strips plus the name in **7.1 seconds**
+  (the target was under 20);
+- the number changed every second on playback;
+- his music kept playing while the camera recorded;
+- Save to Photos and Share both worked.
+
+**Not yet run on Android.** Rob's Android phone is on order; its target is under 30 seconds. If the
+export fails or is too slow there, the library behind `exportClip` is swapped in the shell and the
+call stays the same. Whether the clip (plan phase 4) is built before the Android proof is Rob's
+call.
+
+**Clips stay silent.** Rob confirmed on Nov 30: no sound on clips.
 
 ## The pieces
 
