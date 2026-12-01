@@ -1,8 +1,8 @@
 // ============================================================================
-// Runcam shots: the photos the member took during activities, kept on this
-// phone until they delete them.
+// Runcam shots: the photos and clips the member took during activities, kept
+// on this phone until they delete them.
 //
-// Each shot is a row here and up to three files in the app's own folder:
+// A photo is a row here and up to three files in the app's own folder:
 //   <id>-<design>.jpg  the picture: the photo with the numbers on it (what is
 //                      shared and saved to Photos). The design is in the name
 //                      so a redrawn picture is a new file; the phone would
@@ -11,10 +11,16 @@
 //                      redrawn in another design
 //   <id>-up.jpg        a smaller copy of the photo, made only when the member
 //                      ticks "Add to this activity's photos"
+// A clip is a row and up to three files:
+//   <id>-raw.mp4       the camera's own clip, kept only until the numbers are
+//                      on it (clips.ts does that)
+//   <id>-clip.mp4      the finished clip, with the numbers changing each second
+//   <id>-poster.jpg    a still from it, for the shots page
 // The row stores file names, not full paths: an iPhone moves the app's folder
 // when the app is updated.
 //
-// Nothing here leaves the phone except a photo the member ticked. That one is
+// Nothing here leaves the phone except a photo the member ticked (clips never
+// do: iStride stores photos, not video). That one is
 // handed to the shell's upload queue once the activity itself has saved (the
 // photo is filed under the activity's id in iStride, which only exists then).
 // ============================================================================
@@ -26,7 +32,7 @@ import { db } from '@/shell/storage';
 import { enqueueUpload, getUpload } from '@/shell/uploads';
 
 import { getActivity } from '../store';
-import { shotCaption, type ShotDraw } from './numbers';
+import { shotCaption, type ShotDraw, type ShotFact } from './numbers';
 
 /**
  * none      stays on the phone
@@ -35,22 +41,46 @@ import { shotCaption, type ShotDraw } from './numbers';
  */
 export type ShotUpload = 'none' | 'waiting' | 'queued';
 
+/** What a clip row carries besides what a photo does. */
+export interface ClipInfo {
+  /** raw: recorded, the numbers aren't on it yet. done: finished. */
+  state: 'raw' | 'done';
+  /** The three numbers, logged once a second while it recorded. */
+  ticks: ShotFact[][];
+  /** How the recording ended: the member stopped it, it reached the limit, or the phone cut it short. */
+  ended: 'stopped' | 'max' | 'cut';
+  /** The finished clip's length; 0 until it is finished. */
+  ms: number;
+  /** How many times putting the numbers on has failed. */
+  tries: number;
+  /** Why the last try failed, in the phone's words. */
+  error: string | null;
+  /** Whether a still was made for the shots page. */
+  poster: boolean;
+}
+
 export interface Shot {
   id: string;
+  kind: 'photo' | 'clip';
+  /** Set on a clip. */
+  clip: ClipInfo | null;
   clientRunId: string;
   takenAt: number;
   /** "Morning Run": what the activity is called on the shots page. */
   label: string;
-  /** The design the picture is drawn in now. */
+  /** The design the picture is drawn in now. A clip's is always CLIP_DESIGN. */
   design: string;
-  /** What the picture is drawn from. */
+  /** What the picture is drawn from. For a clip: the activity and the numbers as recording began. */
   draw: ShotDraw;
   upload: ShotUpload;
 }
 
 type Row = {
   id: string; client_run_id: string; taken_at: number; label: string; design: string; draw_json: string; upload: string;
+  kind: string | null; clip_json: string | null;
 };
+
+export const CLIP_DESIGN = 'clip';
 
 let ready = false;
 const table = () => {
@@ -63,10 +93,16 @@ const table = () => {
         label TEXT NOT NULL,
         design TEXT NOT NULL,
         draw_json TEXT NOT NULL,
-        upload TEXT NOT NULL DEFAULT 'none'
+        upload TEXT NOT NULL DEFAULT 'none',
+        kind TEXT NOT NULL DEFAULT 'photo',
+        clip_json TEXT
       );
       CREATE INDEX IF NOT EXISTS run_shots_taken ON run_shots (taken_at);
     `);
+    // A phone that took photos before clips existed has the table without the clip columns.
+    const have = db().getAllSync<{ name: string }>('PRAGMA table_info(run_shots)').map((c) => c.name);
+    if (!have.includes('kind')) db().execSync("ALTER TABLE run_shots ADD COLUMN kind TEXT NOT NULL DEFAULT 'photo'");
+    if (!have.includes('clip_json')) db().execSync('ALTER TABLE run_shots ADD COLUMN clip_json TEXT');
     ready = true;
   }
   return db();
@@ -76,11 +112,15 @@ let version = 0;
 const listeners = new Set<() => void>();
 const emit = () => { version += 1; listeners.forEach((l) => l()); };
 
-const toShot = (r: Row): Shot => ({
-  id: r.id, clientRunId: r.client_run_id, takenAt: r.taken_at, label: r.label, design: r.design,
-  draw: JSON.parse(r.draw_json) as ShotDraw,
-  upload: r.upload === 'waiting' || r.upload === 'queued' ? r.upload : 'none',
-});
+const toShot = (r: Row): Shot => {
+  const clip = r.kind === 'clip' && r.clip_json ? JSON.parse(r.clip_json) as ClipInfo : null;
+  return {
+    id: r.id, kind: clip ? 'clip' : 'photo', clip,
+    clientRunId: r.client_run_id, takenAt: r.taken_at, label: r.label, design: r.design,
+    draw: JSON.parse(r.draw_json) as ShotDraw,
+    upload: r.upload === 'waiting' || r.upload === 'queued' ? r.upload : 'none',
+  };
+};
 
 // ── Files ───────────────────────────────────────────────────────────────────
 
@@ -94,6 +134,15 @@ export const pictureFile = (shot: { id: string; design: string }) => new File(fo
 /** The camera's own photo. */
 export const photoFile = (id: string) => new File(folder(), `${id}-photo.jpg`);
 const uploadFile = (id: string) => new File(folder(), `${id}-up.jpg`);
+/** The camera's own clip, before the numbers are on it. */
+export const rawClipFile = (id: string) => new File(folder(), `${id}-raw.mp4`);
+/** The finished clip. */
+export const clipFile = (id: string) => new File(folder(), `${id}-clip.mp4`);
+/** A still from the finished clip. */
+export const posterFile = (id: string) => new File(folder(), `${id}-poster.jpg`);
+/** What is shared and saved to Photos: the picture, or the clip (the camera's own until it is finished). */
+export const shareFileOf = (shot: Shot) =>
+  (shot.kind === 'clip' ? (shot.clip?.state === 'done' ? clipFile(shot.id) : rawClipFile(shot.id)) : pictureFile(shot));
 
 const writeBase64 = async (file: File, base64: string) => {
   if (file.exists) file.delete();
@@ -146,6 +195,39 @@ export const keepShot = async (o: {
   return getShot(o.id) as Shot;
 };
 
+/**
+ * Keeps a clip the camera has just recorded, as it is: the numbers go on next
+ * (clips.ts). `cameraPath` is where the camera left it.
+ */
+export const keepClip = async (o: {
+  id: string; clientRunId: string; takenAt: number; label: string; draw: ShotDraw;
+  cameraPath: string; ticks: ShotFact[][]; ended: ClipInfo['ended'];
+}): Promise<Shot> => {
+  const from = new File(o.cameraPath.startsWith('file://') ? o.cameraPath : `file://${o.cameraPath}`);
+  const raw = rawClipFile(o.id);
+  remove(raw);
+  await from.move(raw);
+  const clip: ClipInfo = { state: 'raw', ticks: o.ticks, ended: o.ended, ms: 0, tries: 0, error: null, poster: false };
+  table().runSync(
+    "INSERT INTO run_shots (id, client_run_id, taken_at, label, design, draw_json, kind, clip_json) VALUES (?, ?, ?, ?, ?, ?, 'clip', ?)",
+    o.id, o.clientRunId, o.takenAt, o.label, CLIP_DESIGN, JSON.stringify(o.draw), JSON.stringify(clip),
+  );
+  emit();
+  return getShot(o.id) as Shot;
+};
+
+/** Changes what is recorded about a clip. Resolves to the shot as it now stands, or null if it has been deleted. */
+export const updateClip = (id: string, change: Partial<ClipInfo>): Shot | null => {
+  const shot = getShot(id);
+  if (!shot || !shot.clip) return null;
+  table().runSync('UPDATE run_shots SET clip_json = ? WHERE id = ?', JSON.stringify({ ...shot.clip, ...change }), id);
+  emit();
+  return getShot(id);
+};
+
+/** Clips whose numbers aren't on yet, oldest first. */
+export const rawClips = (): Shot[] => listShots().filter((s) => s.clip?.state === 'raw').reverse();
+
 /** The picture was redrawn in another design. */
 export const redrawShot = async (shot: Shot, design: string, pictureBase64: string): Promise<Shot> => {
   await writeBase64(pictureFile({ id: shot.id, design }), pictureBase64);
@@ -160,6 +242,9 @@ export const deleteShot = (shot: Shot) => {
   remove(pictureFile(shot));
   remove(photoFile(shot.id));
   remove(uploadFile(shot.id));
+  remove(rawClipFile(shot.id));
+  remove(clipFile(shot.id));
+  remove(posterFile(shot.id));
   table().runSync('DELETE FROM run_shots WHERE id = ?', shot.id);
   emit();
 };

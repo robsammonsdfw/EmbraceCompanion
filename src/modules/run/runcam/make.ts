@@ -1,5 +1,6 @@
 // ============================================================================
-// Runcam: making a shot, redrawing it, and adding its photo to the activity.
+// Runcam: making a shot, redrawing it, keeping a clip, and adding a photo to
+// the activity.
 // The steps between the camera, the drawing page (drawing.ts) and the shots
 // kept on the phone (shots.ts). No screen here.
 // ============================================================================
@@ -10,8 +11,8 @@ import { activityLabel } from '../calc/activityTypes';
 import type { RunEngine } from '../calc/engine';
 import { getPref, setPref } from '../store';
 import { FIRST_DESIGN, photoMissing, type DesignChoice, type Drawer } from './drawing';
-import { shotDraw } from './numbers';
-import { addToActivity, keepOffActivity, keepShot, newShotId, photoFile, redrawShot, type Shot } from './shots';
+import { shotDraw, type ShotFact } from './numbers';
+import { addToActivity, keepClip, keepOffActivity, keepShot, newShotId, photoFile, redrawShot, type ClipInfo, type Shot } from './shots';
 
 const ADD_PREF = 'runcam.add';
 /** The member's last choice for "Add to this activity's photos". Off until they tick it. */
@@ -64,6 +65,22 @@ export const makeShot = async (drawer: Drawer, o: { cameraPath: string; engine: 
   if (!addByDefault() || card.design === PLAIN) return shot;
   // Ticked last time: this one goes to the activity's photos too.
   try { await addToActivity(id, await drawer.upload(id)); return { ...shot, upload: 'waiting' }; } catch { return shot; }
+};
+
+/**
+ * A clip has just been recorded: keeps it as the camera left it, with the
+ * numbers that were logged each second. clips.ts puts them on next.
+ */
+export const makeClip = (o: {
+  cameraPath: string; engine: RunEngine; clientRunId: string; startedAt: number; ticks: ShotFact[][]; ended: ClipInfo['ended'];
+}): Promise<Shot> => {
+  const draw = shotDraw(o.engine, o.clientRunId, deviceZone());
+  return keepClip({
+    id: newShotId(), clientRunId: o.clientRunId, takenAt: o.startedAt, label: activityLabel(o.engine.cfg.mode),
+    // The numbers as recording began, for anything that names this clip.
+    draw: { ...draw, lead: o.ticks[0] ?? draw.lead },
+    cameraPath: o.cameraPath, ticks: o.ticks, ended: o.ended,
+  });
 };
 
 /** Every design this shot's numbers can fill, each with a small picture of it. */

@@ -104,3 +104,39 @@ export const shotDraw = (e: RunEngine, clientRunId: string, timezone: string | n
 
 /** "2.31 mi · 8:07/mi": the line saved with a photo added to the activity. */
 export const shotCaption = (lead: ShotFact[]): string => lead.slice(0, 2).map((f) => f.short).join(' · ');
+
+// ── Clips ───────────────────────────────────────────────────────────────────
+
+/** The longest a Runcam clip records. One strip of numbers a second fits the clip export's limit at this length. */
+export const CLIP_SECONDS = 30;
+
+/** A stretch of a clip that shows one set of numbers. */
+export interface ClipSpan { startMs: number; endMs: number; lead: ShotFact[] }
+
+const sameNumbers = (a: ShotFact[], b: ShotFact[]) => a.length === b.length && a.every((f, i) => f.text === b[i].text && f.label === b[i].label);
+
+/**
+ * The numbers logged once a second while a clip recorded, as stretches of the
+ * clip: `ticks[0]` is what stood for the first second, and so on. Seconds in a
+ * row with the same numbers (standing still, paused) share one stretch, so
+ * fewer pictures are laid over the clip. The last stretch runs to `endMs`,
+ * which may be past the clip's real end; the export trims it.
+ */
+export const clipSpans = (ticks: ShotFact[][], endMs: number): ClipSpan[] => {
+  const spans: ClipSpan[] = [];
+  ticks.slice(0, CLIP_SECONDS).forEach((lead, i) => {
+    const startMs = i * 1000;
+    if (startMs >= endMs) return;
+    const last = spans[spans.length - 1];
+    if (last && sameNumbers(last.lead, lead)) last.endMs = Math.min(endMs, startMs + 1000);
+    else spans.push({ startMs, endMs: Math.min(endMs, startMs + 1000), lead });
+  });
+  if (spans.length) spans[spans.length - 1].endMs = endMs;
+  return spans;
+};
+
+/** "0:24" for a clip's length. */
+export const clipLength = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};

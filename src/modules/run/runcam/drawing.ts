@@ -15,6 +15,9 @@
 //   { kind: 'upload', id }                 the photo alone, small enough to add
 //                                          to the activity's photos in iStride → a data address
 //   { kind: 'forget', id }                 let the photo go                    → true
+//   { kind: 'strip', width, height, … }    one second of a clip: the three
+//                                          numbers on a dark plate, see-through → a PNG
+//   { kind: 'name', width, height }        the EmbraceHealthAI name, see-through → a PNG
 // A picture is always Story size (1080 × 1920), the shape of the camera's photo.
 // ============================================================================
 
@@ -101,6 +104,20 @@ const HANDLER = `
       return canvas.toDataURL('image/jpeg', 0.78);
     }
     if (m.kind === 'forget') { delete photos[m.id]; return true; }
+    if (m.kind === 'strip') {
+      var c = content(m);
+      var d = K.DESIGNS.filter(function (g) { return g.id === ${JSON.stringify(FIRST_DESIGN)}; })[0];
+      var canvas = document.createElement('canvas');
+      K.renderStrip(canvas, { design: d, data: c, font: 'sans', width: m.width, height: m.height });
+      return canvas.toDataURL('image/png').split(',')[1];
+    }
+    if (m.kind === 'name') {
+      return iconReady.then(function () {
+        var canvas = document.createElement('canvas');
+        K.renderBrand(canvas, { width: m.width, height: m.height, icon: icon });
+        return canvas.toDataURL('image/png').split(',')[1];
+      });
+    }
     throw new Error('Unknown request.');
   };
 })();`;
@@ -122,6 +139,10 @@ export interface Drawer {
   /** The photo alone as a data address, small enough to add to the activity. */
   upload: (id: string) => Promise<string>;
   forget: (id: string) => void;
+  /** One second of a clip: the numbers on a dark plate, as a see-through base64 PNG of that size. */
+  strip: (draw: ShotDraw, width: number, height: number) => Promise<string>;
+  /** The EmbraceHealthAI name, as a see-through base64 PNG of that size. */
+  name: (width: number, height: number) => Promise<string>;
 }
 
 /** True when the page no longer has the photo (it was reloaded, or the shot is from an earlier day). */
@@ -134,4 +155,6 @@ export const makeDrawer = (ask: Ask): Drawer => ({
   designs: (draw) => ask({ kind: 'designs', ...draw }),
   upload: (id) => ask({ kind: 'upload', id }),
   forget: (id) => { void ask({ kind: 'forget', id }).catch(() => undefined); },
+  strip: (draw, width, height) => ask({ kind: 'strip', width, height, ...draw }),
+  name: (width, height) => ask({ kind: 'name', width, height }),
 });

@@ -1,9 +1,16 @@
 // ============================================================================
-// /run/shots — Runcam shots: every photo taken with Runcam that is still on
-// this phone, newest first, under the activity it was taken in. Tap one to
-// share it, save it to Photos, redraw it in another design, add it to the
-// activity's photos, or delete it.
+// /run/shots — Runcam shots: every photo and clip taken with Runcam that is
+// still on this phone, newest first, under the activity it was taken in. Tap
+// one to share it, save it to Photos or delete it; a photo can also be redrawn
+// in another design and added to the activity's photos.
+//
+// A clip whose numbers weren't put on (Runcam was closed first) is finished
+// when this page opens.
 // ============================================================================
+
+// What is listed is read from the phone's storage each time the page is drawn,
+// so the compiler must not hold on to an earlier answer.
+'use no memo';
 
 import { Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -13,8 +20,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@/shell/ui';
 
 import { ink, runStyles, RunThemed } from '../parts';
+import { finishWaitingClips, useClipBusy } from './clips';
+import { clipLength } from './numbers';
 import { ShotView } from './ShotView';
-import { addedToActivity, pictureFile, sendWaitingShots, shotsBytes, useShots, type Shot } from './shots';
+import { addedToActivity, pictureFile, posterFile, sendWaitingShots, shotsBytes, useShots, type Shot } from './shots';
 import { useDrawer } from './useDrawer';
 
 const dayOf = (t: number) => {
@@ -35,6 +44,9 @@ function ShotsPage() {
 
   // A photo ticked for an activity that has since saved goes up now.
   useEffect(() => { void sendWaitingShots(); }, []);
+  // A clip left without its numbers gets them now.
+  useEffect(() => { void finishWaitingClips(drawer); }, [drawer]);
+  const clipBusy = useClipBusy();
 
   // Android's back button closes the open shot before it leaves the page.
   useEffect(() => {
@@ -52,12 +64,13 @@ function ShotsPage() {
     }
     return out;
   }, [shots]);
-  const bytes = useMemo(() => shotsBytes(), [shots]);
+  // Counted again when a clip finishes: its size changes then.
+  const bytes = useMemo(() => shotsBytes(), [shots, clipBusy]);
 
   return (
     <SafeAreaView style={st.page} edges={['bottom', 'left', 'right']}>
       <Stack.Screen options={{
-        title: open ? 'Runcam shot' : 'Runcam shots',
+        title: open ? (open.kind === 'clip' ? 'Runcam clip' : 'Runcam shot') : 'Runcam shots',
         // With a shot open, Back returns to the shots first.
         headerLeft: open ? () => (
           <Pressable accessibilityRole="button" accessibilityLabel="Back to your shots" onPress={() => setOpenId(null)} hitSlop={12} style={st.back}>
@@ -73,7 +86,7 @@ function ShotsPage() {
         <View style={st.empty}>
           <Ionicons name="camera-outline" size={44} color={ink.faint} />
           <Text style={st.emptyTitle}>No shots yet</Text>
-          <Text style={st.emptyText}>During an activity, tap the camera button beside Pause. Runcam puts your distance, pace and split pace on the photo.</Text>
+          <Text style={st.emptyText}>During an activity, tap the camera button beside Pause. Runcam puts your distance, pace and split pace on a photo or a short clip.</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={st.body}>
@@ -83,10 +96,18 @@ function ShotsPage() {
               <Text style={st.groupTitle}>{g.title}</Text>
               <View style={st.grid}>
                 {g.shots.map((s) => (
-                  <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`Open the shot from ${dayOf(s.takenAt)}`} onPress={() => setOpenId(s.id)}
+                  <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`Open the ${s.kind === 'clip' ? 'clip' : 'photo'} from ${dayOf(s.takenAt)}`} onPress={() => setOpenId(s.id)}
                     style={({ pressed }) => [st.cell, pressed && { opacity: 0.7 }]}>
-                    <Image source={{ uri: pictureFile(s).uri }} style={st.thumb} resizeMode="cover" />
+                    {s.kind !== 'clip' ? <Image source={{ uri: pictureFile(s).uri }} style={st.thumb} resizeMode="cover" />
+                      : s.clip?.poster ? <Image source={{ uri: posterFile(s.id).uri }} style={st.thumb} resizeMode="cover" />
+                      : <View style={st.noStill}><Ionicons name="videocam-outline" size={30} color={ink.faint} /></View>}
                     {s.upload !== 'none' && <View style={st.badge}><Ionicons name={addedToActivity(s) === 'added' ? 'cloud-done-outline' : 'cloud-upload-outline'} size={14} color="#FFFFFF" /></View>}
+                    {s.kind === 'clip' && (
+                      <View style={st.clipTag}>
+                        <Ionicons name={s.clip?.state === 'done' ? 'play' : 'hourglass-outline'} size={12} color="#FFFFFF" />
+                        {s.clip?.state === 'done' && <Text style={st.clipTagText}>{clipLength(s.clip.ms)}</Text>}
+                      </View>
+                    )}
                   </Pressable>
                 ))}
               </View>
@@ -109,6 +130,10 @@ const st = runStyles(() => StyleSheet.create({
   thumb: { width: '100%', height: '100%' },
   // Over the picture, in both themes.
   badge: { position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  // A clip: play and its length, or an hourglass until its numbers are on.
+  clipTag: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)' },
+  clipTagText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  noStill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10 },
   emptyTitle: { color: ink.text, fontSize: 20, fontWeight: '900' },
   emptyText: { color: ink.dim, fontSize: 15, lineHeight: 21, textAlign: 'center' },
