@@ -52,6 +52,25 @@ never hand-edit `ios/` or `android/`.
 - Never put a sign-in token in a URL. Never store one outside `expo-secure-store`.
 - Secrets are EAS environment variables, never committed.
 
+## React's compiler
+The app is built with React's compiler (`experiments.reactCompiler` in `app.config.js`). It keeps
+the answer of anything worked out from values that have not changed. So everything a screen shows
+must come from a value React can see change: a prop, state, or what a hook hands back. Three bugs
+came from this in November 2026 (an upload stuck on "Saving…", live numbers that froze, a greeting
+that never changed).
+- **A store hook hands back its snapshot, or works its answer out from it.** `useUpload` in
+  `src/shell/uploads.ts` is the pattern: the change count from `useSyncExternalStore` is passed
+  into the read. A hook that calls `useSyncExternalStore` and then reads storage or a module
+  variable on its own keeps its first answer.
+- **Never change an object after a screen has been given it.** Make a new one
+  (`{ ...old, name }`). A screen keeps what it worked out from an object that is still the same
+  object.
+- **Read the clock, storage and files into state** (`useState` with an effect, or a store), never
+  while a screen is being drawn.
+- **`'use no memo'`** as the first line of a file or a function turns the compiler off there. Use
+  it for a screen that has to read a live object every time it is drawn (the run module's
+  dashboards read the tracker this way), and say why in a comment.
+
 ## Look: light and dark
 The app has a light and a dark theme (`src/shell/theme.ts`). The member picks Automatic, Light or
 Dark in Settings.

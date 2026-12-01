@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { RecoveryCard } from '@/modules/run/RecoveryCard';
 import { useSession } from '@/shell/auth';
@@ -16,9 +17,27 @@ const QUICK: { mode: string; title: string; icon: IconName; tint: 'accent' | 'gr
   { mode: 'WALKING', title: 'Walk', icon: 'footsteps', tint: 'sky' },
 ];
 
-const greeting = () => {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
+
+/**
+ * The hour on the phone's clock, kept current: checked each minute, and when
+ * the Companion comes back to the front.
+ *
+ * The clock is read into state on purpose. The app is built with React's
+ * compiler, which keeps the answer of anything worked out from values that have
+ * not changed. Read while Home is being drawn, the clock looked like something
+ * that never changes, and Home stays open behind every other screen, so the
+ * greeting it was first drawn with stayed until the app was restarted.
+ */
+const useHour = () => {
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const check = () => setHour(new Date().getHours());
+    const timer = setInterval(check, 60_000);
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+  return hour;
 };
 
 const useStyles = themed((t) => StyleSheet.create({
@@ -38,13 +57,14 @@ const useStyles = themed((t) => StyleSheet.create({
 export default function Home() {
   const s = useStyles();
   const t = useTheme();
+  const hour = useHour();
   const member = useSession()?.member;
   const first = member?.firstName || member?.email?.split('@')[0] || '';
 
   return (
     <Screen>
       <View>
-        <Text style={s.hello}>{greeting()}</Text>
+        <Text style={s.hello}>{greeting(hour)}</Text>
         {first ? <Text style={s.name} numberOfLines={1}>{first}</Text> : null}
       </View>
 

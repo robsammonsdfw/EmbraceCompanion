@@ -164,16 +164,25 @@ const attach = async (target: HeartRateDevice) => {
 
 export const connectHeartRate = async (id: string) => {
   const known = lastHeartRateDevice();
-  const target: HeartRateDevice = { id, name: known?.id === id ? known.name : state.device?.id === id ? state.device.name : 'Heart-rate monitor' };
+  let target: HeartRateDevice = { id, name: known?.id === id ? known.name : state.device?.id === id ? state.device.name : 'Heart-rate monitor' };
   if (wanted && wanted.id !== id) await disconnectHeartRate();
   wanted = target;
   clearLinks();
   set({ status: 'connecting', device: target, bpm: null, at: null });
   try {
     await ble().stopDeviceScan();
-    // The name the strap advertises, when the system knows it.
+    // The name the strap advertises, when the system knows it. A new object,
+    // never a changed one: `target` is already in the state screens were given,
+    // and a screen keeps what it worked out from an object that is still the
+    // same object (React's compiler), so a name changed inside it could be missed.
     const [found] = await ble().devices([id]).catch(() => [] as Device[]);
-    if (found?.localName || found?.name) target.name = found.localName || found.name || target.name;
+    const advertised = found?.localName || found?.name;
+    if (advertised && advertised !== target.name) {
+      const named: HeartRateDevice = { id, name: advertised };
+      // Still the strap being connected (not swapped or disconnected meanwhile).
+      if (wanted === target) { wanted = named; set({ device: named }); }
+      target = named;
+    }
     await attach(target);
     remember(target);
   } catch (e) {
