@@ -64,7 +64,18 @@ const HANDLER = `
     return c;
   };
   var offered = function (c) { return K.activityDesignsFor('card', 'activity', c); };
-  window.companionHandle = function (m) {
+  // The app's own type (Outfit, Barlow Condensed) is carried inside the kit as
+  // text, so nothing is fetched. Every request waits for it, so no picture or
+  // strip is drawn in the phone's font by accident. If the page can't load it,
+  // or it takes longer than 4 seconds, the phone's font is used: a picture is
+  // always made.
+  var typeReady = new Promise(function (done) {
+    var t = setTimeout(done, 4000);
+    var finish = function () { clearTimeout(t); done(); };
+    try { K.loadShareFonts().then(finish, finish); } catch (e) { finish(); }
+  });
+  window.companionHandle = function (m) { return typeReady.then(function () { return handle(m); }); };
+  var handle = function (m) {
     if (m.kind === 'photo') {
       return open('data:image/jpeg;base64,' + m.data).then(function (img) {
         photos[m.id] = img;
