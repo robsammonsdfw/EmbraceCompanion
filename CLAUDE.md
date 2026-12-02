@@ -42,9 +42,30 @@ never hand-edit `ios/` or `android/`.
   demo app runs this package on React Native's old architecture, which this app doesn't have. The
   first build on Expo's servers is the test.
 
+## HRV check (the phone's camera)
+- **What it is.** `https://go.embracehealth.ai/hrv` opens `src/shell/HrvCheck.tsx`: one minute with
+  a fingertip over the back camera and its light. It measures HRV (RMSSD) and resting heart rate
+  for a member with no watch, and saves both to the main app with `POST /health/reading`, source
+  `companion`. Home has a row for it too. Hand-off and what was built: `COMPANION_HRV_CHECK.md`
+  (EmbraceMacro `docs/`, and the EmbraceMainApp Project).
+- **The maths.** `src/shell/hrv.ts`, shell-owned and pure (no phone code). It does not use or
+  change `src/modules/run/calc/pulse.ts`, which stays identical to iStride's web copy.
+- **`npm run check:hrv`** runs the maths on made-up fingertip signals with a known answer
+  (`scripts/checkHrv.mjs`). Run it after any change to `hrv.ts`; it must pass before a push.
+- **Frame times.** `PulseCamera` sends each sample's `taken`: the camera's own time for the frame,
+  in whatever unit the phone uses (seconds on iPhone, billionths of a second on Android).
+  `hrv.ts` works the unit out. The run module's pulse check ignores it.
+- **Not verified here.** Built Dec 1, 2026 and never run on a phone. Every limit in `hrv.ts` is a
+  starting point. Test builds show a line of working figures under the result, for comparing
+  with a chest strap. Don't loosen a limit to make a reading appear without that comparison.
+- **No new build needed.** It uses libraries already in the 1.1.0 build, so it arrives as an
+  update. The camera wording in `app.config.js` now names the HRV check; that text only changes
+  on phones with the next build.
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.
+- `npm run check:hrv` must pass before a push that touches `src/shell/hrv.ts`.
 - Brand in anything members see: **EmbraceHealthAI** (never "EmbraceHealth" or "Embrace Health").
   The app is "EmbraceHealthAI Companion".
 - Add packages with the versions in `node_modules/expo/bundledNativeModules.json` when they're

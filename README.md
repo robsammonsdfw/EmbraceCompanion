@@ -7,6 +7,8 @@ The web apps open it with `https://go.embracehealth.ai/...` links.
 - **iStride's live activity dashboard.** Runs, rides and walks, tracking with the screen locked.
 - **Phone alerts** for all three apps.
 - **Advanced MSK Health.** Sency's guided movement checks with the camera (`/msk`).
+- **HRV check.** One minute with a fingertip over the camera gives HRV and resting heart rate, for
+  members with no watch (`/hrv`).
 
 The body scanner comes in a later version.
 
@@ -20,9 +22,11 @@ src/app/            screens; the path matches the go link (/run/start, /run/live
 src/shell/          sign-in (auth, linkSignIn, SignIn), API calls (api: mainApi, istride),
                     uploads queue, location tracking, speech, steps, ActivityMap,
                     PermissionCard, permissions, storage, links, UI pieces,
-                    Runcam's camera, clip export and drawing page (RUNCAM_SHELL.md)
+                    Runcam's camera, clip export and drawing page (RUNCAM_SHELL.md),
+                    the HRV check (HrvCheck, hrv; CLAUDE.md has the details)
 src/modules/run/    iStride's dashboard (Phase 3). For now, the Proof 2 test screen
 src/modules/msk/    Advanced MSK Health: Sency's movement checks (CLAUDE.md has the details)
+scripts/            checks run with Node alone (npm run check:hrv)
 go-site/            go.embracehealth.ai: the "Get the Companion app" page (Amplify)
 app.config.js       app name, ids, permissions, links
 eas.json            build profiles: development, preview (testers), production

@@ -60,7 +60,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters"
+    "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "check:hrv": "node --no-warnings --experimental-strip-types scripts/checkHrv.mjs"
   },
   "private": true
 }

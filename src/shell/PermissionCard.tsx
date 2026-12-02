@@ -37,7 +37,14 @@ const COPY = {
     body: 'For a pulse check, rest a fingertip over the back camera and light. The Companion reads the colour changes in your fingertip. Nothing is recorded or saved. For fitness use only, not a medical device.',
     ask: ensureCamera,
   },
-  // The same camera permission as the pulse check, asked from Runcam.
+  // The same camera permission as the pulse check, asked from the HRV check.
+  hrv: {
+    icon: 'pulse' as IconName,
+    title: 'Allow the camera',
+    body: 'For an HRV check, rest a fingertip over the back camera and light for a minute. The Companion reads the colour changes in your fingertip. No picture is recorded or saved: only your HRV and heart rate are saved to your account. For fitness use only, not a medical device.',
+    ask: ensureCamera,
+  },
+  // The same camera permission again, asked from Runcam.
   runcam: {
     icon: 'videocam' as IconName,
     title: 'Allow the camera',

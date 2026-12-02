@@ -9,7 +9,7 @@ const LINK_HOST = 'go.embracehealth.ai';
 const MIC_TEXT =
   'The Companion listens to your music for a few seconds to find its beat. Nothing is recorded or saved.';
 const CAMERA_TEXT =
-  'The Companion uses the camera for three things you start yourself: a pulse check, which reads the colour of your fingertip and saves nothing; Runcam, which takes photos and short clips of your activity with your numbers on them; and an Advanced MSK Health check, which follows how you move to score your movement. Photos and clips stay on your phone unless you share them. For fitness use only, not a medical device.';
+  'The Companion uses the camera for three things you start yourself: a pulse or HRV check, which reads the colour of your fingertip and keeps no picture; Runcam, which takes photos and short clips of your activity with your numbers on them; and an Advanced MSK Health check, which follows how you move to score your movement. Photos and clips stay on your phone unless you share them. For fitness use only, not a medical device.';
 const SAVE_PHOTOS_TEXT = 'The Companion saves the Runcam photos and clips you choose to your photo library.';
 // The Companion never reads the library. Apple still wants this text in the
 // build, because the photo library code inside the app is able to read (the
@@ -61,8 +61,8 @@ const config = {
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
-    // Steps on walks (Android 10+); the camera for the pulse check, Runcam and
-    // Advanced MSK Health.
+    // Steps on walks (Android 10+); the camera for the pulse check, the HRV
+    // check, Runcam and Advanced MSK Health.
     permissions: ['android.permission.ACTIVITY_RECOGNITION', 'android.permission.CAMERA'],
     // Runcam only saves to the gallery. Nothing in the app may read it, so the
     // read permissions the photo library package would add are taken out.

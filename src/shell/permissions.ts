@@ -40,8 +40,8 @@ export const ensureMotion = async (): Promise<PermissionResult> => {
 export const hasCamera = (): boolean => VisionCamera.cameraPermissionStatus === 'authorized';
 
 /**
- * The camera, for the pulse check (PulseCamera.tsx), Runcam (RunCamera.tsx)
- * and Advanced MSK Health (src/modules/msk).
+ * The camera, for the pulse check and the HRV check (PulseCamera.tsx), Runcam
+ * (RunCamera.tsx) and Advanced MSK Health (src/modules/msk).
  */
 export const ensureCamera = async (): Promise<PermissionResult> => {
   const status = VisionCamera.cameraPermissionStatus;

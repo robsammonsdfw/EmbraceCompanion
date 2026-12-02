@@ -4,10 +4,17 @@
 //
 //   <PulseCamera active torch onSample={(s) => …} onError={(m) => …} style={…} />
 //
-// About 30 samples a second, each { t, red, green, blue }: the mean of the
-// centre 80×80 pixels (0–255), with t in milliseconds. The Run module does the
-// pulse maths. Frames are read in memory and dropped at once: no photo or
-// video is saved or sent anywhere. Ask for the camera first with
+// About 30 samples a second, each { t, taken, red, green, blue }: the mean of
+// the centre 80×80 pixels (0–255).
+//   t      when the sample reached the app: the phone's clock, in ms. It
+//          wobbles by a few ms, which is fine for an average heart rate.
+//   taken  when the camera took the frame: the camera's own clock, exactly as
+//          the camera gives it (seconds on iPhone, billionths of a second on
+//          Android). The HRV check times beats by this (src/shell/hrv.ts works
+//          out the unit).
+// The Run module does the pulse maths; the HRV check (HrvCheck.tsx) does its
+// own. Frames are read in memory and dropped at once: no photo or video is
+// saved or sent anywhere. Ask for the camera first with
 // <PermissionCard kind="camera" />.
 // ============================================================================
 
@@ -16,7 +23,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { Camera, useCameraDevice, useFrameOutput, type Frame } from 'react-native-vision-camera';
 import { scheduleOnRN } from 'react-native-worklets';
 
-export type PulseSample = { t: number; red: number; green: number; blue: number };
+export type PulseSample = { t: number; taken: number; red: number; green: number; blue: number };
 
 const SIDE = 80;
 
@@ -36,8 +43,8 @@ export function PulseCamera({
   const device = useCameraDevice('back');
 
   // The worklet can't call React directly; it hands each sample to the JS thread.
-  const deliver = useMemo(() => (red: number, green: number, blue: number) => {
-    onSample({ t: Date.now(), red, green, blue });
+  const deliver = useMemo(() => (red: number, green: number, blue: number, taken: number) => {
+    onSample({ t: Date.now(), taken, red, green, blue });
   }, [onSample]);
 
   const frameOutput = useFrameOutput({
@@ -47,6 +54,8 @@ export function PulseCamera({
       'worklet';
       try {
         if (!frame.isValid || !frame.hasPixelBuffer) return;
+        // Read before the frame is given back: afterwards it reads as 0.
+        const taken = frame.timestamp;
         const bytes = new Uint8Array(frame.getPixelBuffer());
         const stride = frame.bytesPerRow;
         const fmt = frame.pixelFormat as string;
@@ -67,7 +76,7 @@ export function PulseCamera({
           }
         }
         const n = side * side;
-        if (n > 0) scheduleOnRN(deliver, r / n, g / n, b / n);
+        if (n > 0) scheduleOnRN(deliver, r / n, g / n, b / n, taken);
       } finally {
         frame.dispose();
       }
