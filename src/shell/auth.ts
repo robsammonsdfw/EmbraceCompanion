@@ -15,6 +15,7 @@ import { Platform } from 'react-native';
 
 import { MAIN_API_URL } from './config';
 import { request } from './http';
+import { visitorId } from './visitor';
 
 export type Member = { id: number; email: string; firstName: string | null };
 type Session = { token: string; member: Member };
@@ -69,7 +70,8 @@ const endOnServer = (token: string) =>
 export const signIn = async (email: string, password: string) => {
   const r = await request<{ token: string; user: ServerUser }>(MAIN_API_URL, '/auth/customer-login', {
     method: 'POST',
-    body: { email: email.trim(), password },
+    // attribution: this phone as one of the member's devices (launch Phase 2). Never changes their source.
+    body: { email: email.trim(), password, attribution: { visitor_id: visitorId(), platform: Platform.OS === 'ios' ? 'ios' : 'android' } },
   });
   await save({ token: r.token, member: toMember(r.user) });
 };

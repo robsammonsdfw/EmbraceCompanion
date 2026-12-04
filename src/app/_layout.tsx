@@ -26,6 +26,7 @@ import { useLinkSignIn } from '@/shell/linkSignIn';
 // Defines the location task before the system delivers points to it.
 import '@/shell/location';
 import { SignIn } from '@/shell/SignIn';
+import { useAppOpen } from '@/shell/tracking';
 import { useTheme } from '@/shell/theme';
 import { Ionicons } from '@/shell/ui';
 import { processUploads, startUploads } from '@/shell/uploads';
@@ -49,6 +50,8 @@ export default function RootLayout() {
   const session = useSession();
   const link = useLinkSignIn();
   const [fontsLoaded, fontError] = useFonts(FONTS);
+  // Once a day, and on every open from a tracked link: where members came from (launch Phase 2).
+  useAppOpen(!!session);
 
   useEffect(() => {
     void loadSession();

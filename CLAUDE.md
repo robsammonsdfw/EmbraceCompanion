@@ -62,6 +62,17 @@ never hand-edit `ios/` or `android/`.
   update. The camera wording in `app.config.js` now names the HRV check; that text only changes
   on phones with the next build.
 
+## Where members came from (launch Phase 2)
+- **The spec:** `claude/LAUNCH_PHASE2_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE2.md`. Both are in EmbraceMacro.
+- **`src/shell/visitor.ts`.** This phone's visitor id, kept in `shell_prefs`. Sign-in sends it.
+- **`src/shell/tracking.ts`, `useAppOpen`.** Called from the root layout. Sends `POST /track/app-open` once a day while
+  signed in, and on every open from a link that carries `c`, `s`, `ref` or `utm_*` (with those parameters).
+- **`src/shell/tracking.ts`, `shareLink(kind)`.** The short link for any share picture or clip, the run module's
+  included. Call it when the member shares, not when a screen opens. Draw "Made with EmbraceHealthAI" when
+  `showBadge` is true, and `text` when `showLink` is true. Null means share without it.
+- **`go-site/index.html`.** Runs the shared cookie script (EmbraceMacro `docs/ehTrack.js`), pasted inline and
+  unchanged, with site `go`. The tracked parameters go on to both the "open it" link and "Continue on the web".
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.

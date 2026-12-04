@@ -45,6 +45,182 @@
     <p>If you already have the app, open this link again from your phone's browser.</p>
   </main>
 
+  <!-- The shared visitor cookies (EmbraceMacro docs/ehTrack.js, pasted in unchanged): launch Phase 2.
+       Inline, so the site's rewrite rules can never answer a separate .js file with this page. -->
+  <script>
+/* ============================================================================
+ * ehTrack.js — the shared visitor cookies (launch readiness Phase 2)
+ * ============================================================================
+ * claude/LAUNCH_PHASE2_SPEC.md §1. Paste this file in UNCHANGED. It is the
+ * plain JavaScript copy of the main app's frontend/src/lib/ehTrack.ts; the
+ * two follow the same rules and change together.
+ *
+ * USE: load it once, then on every page load, as early as possible:
+ *
+ *     ehTrack.init({ site: 'www', apiBase: 'https://xmpbc16u1f.execute-api.us-west-1.amazonaws.com/default' });
+ *
+ *   site     'www' (embracehealth.ai) · 'app' · 'run' (iStride) · 'scan' (Scanner) · 'go' (go.embracehealth.ai)
+ *   apiBase  the main app's API, exactly as above (no trailing slash)
+ *
+ * At sign-up and sign-in, send what ehTrack.getAttribution() returns, plus
+ * the site and platform, as `attribution` in the body of
+ * /auth/customer-register or /auth/customer-login:
+ *
+ *     attribution: Object.assign(ehTrack.getAttribution(), { site: 'www', platform: 'web' })
+ *
+ * WHAT IT DOES
+ *   eh_vid  a random id for this browser, set once
+ *   eh_ft   first touch: the first page view ever, set only once
+ *   eh_lt   last touch: overwritten by every page view that carries a tracked parameter
+ * All three on .embracehealth.ai (host-only on localhost), 400 days, SameSite=Lax, Secure.
+ *
+ * Tracked URL parameters: c (our tracked link), ref (GoAffPro affiliate code),
+ * s (share token), invite, utm_source, utm_medium, utm_campaign, utm_content,
+ * utm_term. gclid / fbclid / ttclid are kept as true, never their value.
+ *
+ * A page view is sent to POST {apiBase}/track/visit only when it set the first
+ * touch or carried a tracked parameter. Fire-and-forget: nothing here can
+ * break a page. Every step is wrapped; a failure just means nothing is recorded.
+ * ========================================================================== */
+(function () {
+    'use strict';
+    var MAX_AGE = 34560000; // 400 days
+    var TEXT_PARAMS = ['c', 'ref', 's', 'invite', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+    var CLICK_IDS = ['gclid', 'fbclid', 'ttclid'];
+    var OUR_DOMAIN = /(^|\.)embracehealth\.ai$/i;
+
+    function cookieAttrs() {
+        var host = window.location.hostname;
+        var domain = OUR_DOMAIN.test(host) ? '; Domain=.embracehealth.ai' : '';
+        var secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        return '; Path=/; Max-Age=' + MAX_AGE + '; SameSite=Lax' + domain + secure;
+    }
+
+    function readCookie(name) {
+        var parts = document.cookie.split(';');
+        for (var i = 0; i < parts.length; i++) {
+            var j = parts[i].indexOf('=');
+            if (j > 0 && parts[i].slice(0, j).trim() === name) return decodeURIComponent(parts[i].slice(j + 1).trim());
+        }
+        return null;
+    }
+
+    function writeCookie(name, value) {
+        document.cookie = name + '=' + encodeURIComponent(value) + cookieAttrs();
+    }
+
+    function toB64(value) {
+        var bytes = new TextEncoder().encode(JSON.stringify(value));
+        var bin = '';
+        bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function fromB64(value) {
+        if (!value) return null;
+        try {
+            var bin = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+            var bytes = Uint8Array.from(bin, function (ch) { return ch.charCodeAt(0); });
+            return JSON.parse(new TextDecoder().decode(bytes));
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function newId() {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        var b = new Uint8Array(16);
+        crypto.getRandomValues(b);
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        var h = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    }
+
+    /** The tracked parameters in a query string ("?c=abc&utm_source=ig"). */
+    function readParams(search) {
+        var out = {};
+        var q;
+        try { q = new URLSearchParams(search); } catch (e) { return out; }
+        TEXT_PARAMS.forEach(function (k) {
+            var v = (q.get(k) || '').trim().slice(0, 100);
+            if (v) out[k] = v;
+        });
+        CLICK_IDS.forEach(function (k) { if (q.get(k)) out[k] = true; });
+        return out;
+    }
+
+    /** The referrer's host, or null when there is none or it is one of our own sites. */
+    function referrerHost() {
+        try {
+            if (!document.referrer) return null;
+            var h = new URL(document.referrer).hostname.toLowerCase();
+            return h && !OUR_DOMAIN.test(h) ? h : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    var state = { visitor_id: null, first_touch: null, last_touch: null };
+
+    /** Run once per page load, as early as possible. Never throws. */
+    function init(opts) {
+        try {
+            var site = opts.site;
+            var vid = readCookie('eh_vid');
+            if (!vid || !/^[0-9a-f-]{36}$/i.test(vid)) {
+                vid = newId();
+                writeCookie('eh_vid', vid);
+            }
+            var params = readParams(opts.search != null ? opts.search : window.location.search);
+            var carried = Object.keys(params).length > 0;
+            var touch = {
+                at: new Date().toISOString(), site: site, path: window.location.pathname || '/', ref_host: referrerHost(), params: params
+            };
+            var first = fromB64(readCookie('eh_ft'));
+            var isFirst = !first;
+            if (isFirst) {
+                first = touch;
+                writeCookie('eh_ft', toB64(touch));
+            }
+            var last = fromB64(readCookie('eh_lt'));
+            if (carried) {
+                last = touch;
+                writeCookie('eh_lt', toB64(touch));
+            }
+            state = { visitor_id: vid, first_touch: first, last_touch: last };
+            if (isFirst || carried) {
+                // text/plain keeps it a "simple" request: no preflight, so keepalive works everywhere.
+                fetch(opts.apiBase + '/track/visit', {
+                    method: 'POST', keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' },
+                    body: JSON.stringify({ visitor_id: vid, site: site, path: touch.path, ref_host: touch.ref_host, params: params })
+                }).catch(function () { return undefined; });
+            }
+        } catch (e) {
+            // Cookies blocked or an old browser: nothing is tracked, the page carries on.
+        }
+        return state;
+    }
+
+    /** What sign-up and sign-in send: { visitor_id, first_touch, last_touch }. Never throws. */
+    function getAttribution() {
+        try {
+            return {
+                visitor_id: readCookie('eh_vid') || state.visitor_id,
+                first_touch: fromB64(readCookie('eh_ft')) || state.first_touch,
+                last_touch: fromB64(readCookie('eh_lt')) || state.last_touch
+            };
+        } catch (e) {
+            return state;
+        }
+    }
+
+    window.ehTrack = { init: init, getAttribution: getAttribution, readParams: readParams };
+})();
+  </script>
+  <script>
+    try { ehTrack.init({ site: 'go', apiBase: 'https://xmpbc16u1f.execute-api.us-west-1.amazonaws.com/default' }); } catch (e) { /* the page works without it */ }
+  </script>
   <script>
     // Store pages, once the app is published.
     var APP_STORE_URL = '';
@@ -75,6 +251,17 @@
         }
       }
     } catch (e) { /* keep the main app */ }
+
+    // The tracked parameters this link arrived with (?c= ?s= ?ref= ?utm_…) go on to
+    // the web too, so a member who continues there is credited to the same source.
+    // The "open it" link below already carries the whole query.
+    try {
+      var TRACKED = ['c', 'ref', 's', 'invite', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid', 'ttclid'];
+      var here = new URLSearchParams(location.search);
+      var web = new URL(document.getElementById('web').href);
+      TRACKED.forEach(function (k) { var v = here.get(k); if (v && !web.searchParams.has(k)) web.searchParams.set(k, v); });
+      document.getElementById('web').href = web.toString();
+    } catch (e) { /* the plain link still works */ }
 
     // When iPhone or Android doesn't hand this link to the app by itself (it was
     // opened from code, or the app's link file isn't up yet), this button does,
