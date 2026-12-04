@@ -10,7 +10,8 @@
 //
 // What the handler answers (all JSON):
 //   { kind: 'photo', id, data }            remember this photo (base64 JPEG)   → { width, height }
-//   { kind: 'card', id, design, … }        the photo with a design over it     → { design, jpeg }
+//   { kind: 'card', id, design, mark, … }  the photo with a design over it     → { design, jpeg }
+//                                          (mark: what its foot carries; see ShotMark)
 //   { kind: 'designs', … }                 every design these numbers can fill → [{ id, name, thumb }]
 //   { kind: 'upload', id }                 the photo alone, small enough to add
 //                                          to the activity's photos in iStride → a data address
@@ -18,6 +19,8 @@
 //   { kind: 'strip', width, height, … }    one second of a clip: the three
 //                                          numbers on a dark plate, see-through → a PNG
 //   { kind: 'name', width, height }        the EmbraceHealthAI name, see-through → a PNG
+//   { kind: 'link', width, height, link }  a share's short link, see-through,
+//                                          laid over a finished clip on Share → a PNG
 // A picture is always Story size (1080 × 1920), the shape of the camera's photo.
 // ============================================================================
 
@@ -26,6 +29,15 @@ import { SHARE_ICON, SHARE_KIT } from './shareKit.generated';
 
 /** The design a new shot gets: three numbers in a row, low on the picture. */
 export const FIRST_DESIGN = 'trio';
+/**
+ * What a picture's foot carries (launch Phase 2): "Made with EmbraceHealthAI"
+ * and the member's short link. A new shot shows the badge alone; Share and
+ * Save to Photos draw it again with what the main app says (sending.ts).
+ */
+export interface ShotMark { badge: boolean; link: string | null }
+export const SHOT_MARK: ShotMark = { badge: true, link: null };
+export const NO_MARK: ShotMark = { badge: false, link: null };
+
 /** The longest side of a photo added to an activity (iStride stores photos in the database). */
 const UPLOAD_EDGE = 1280;
 
@@ -92,7 +104,7 @@ const HANDLER = `
         var canvas = document.createElement('canvas');
         K.renderCard(canvas, {
           size: 'story', background: K.BACKGROUNDS[0], photo: img, photoW: img.naturalWidth, photoH: img.naturalHeight,
-          design: d, data: c, color: null, font: 'sans', position: 'bottom', icon: icon
+          design: d, data: c, color: null, font: 'sans', position: 'bottom', icon: icon, mark: m.mark || K.NO_MARK
         });
         return { design: d.id, jpeg: canvas.toDataURL('image/jpeg', 0.9).split(',')[1] };
       });
@@ -129,6 +141,11 @@ const HANDLER = `
         return canvas.toDataURL('image/png').split(',')[1];
       });
     }
+    if (m.kind === 'link') {
+      var canvas = document.createElement('canvas');
+      K.renderLink(canvas, { width: m.width, height: m.height, link: m.link });
+      return canvas.toDataURL('image/png').split(',')[1];
+    }
     throw new Error('Unknown request.');
   };
 })();`;
@@ -145,7 +162,7 @@ export interface Drawer {
   /** Hands the page a photo (base64 JPEG) to draw on. */
   photo: (id: string, data: string) => Promise<{ width: number; height: number }>;
   /** The photo with a design over it, as a base64 JPEG, and the design that was used. */
-  card: (id: string, design: string, draw: ShotDraw) => Promise<{ design: string; jpeg: string }>;
+  card: (id: string, design: string, draw: ShotDraw, mark?: ShotMark) => Promise<{ design: string; jpeg: string }>;
   designs: (draw: ShotDraw) => Promise<DesignChoice[]>;
   /** The photo alone as a data address, small enough to add to the activity. */
   upload: (id: string) => Promise<string>;
@@ -154,6 +171,8 @@ export interface Drawer {
   strip: (draw: ShotDraw, width: number, height: number) => Promise<string>;
   /** The EmbraceHealthAI name, as a see-through base64 PNG of that size. */
   name: (width: number, height: number) => Promise<string>;
+  /** A share's short link, as a see-through base64 PNG of that size. */
+  link: (width: number, height: number, link: string) => Promise<string>;
 }
 
 /** True when the page no longer has the photo (it was reloaded, or the shot is from an earlier day). */
@@ -162,10 +181,11 @@ export const photoMissing = (e: unknown) => e instanceof Error && e.message.incl
 export const makeDrawer = (ask: Ask): Drawer => ({
   // A photo is a few megabytes of text: give it longer than a drawing.
   photo: (id, data) => ask({ kind: 'photo', id, data }, 30000),
-  card: (id, design, draw) => ask({ kind: 'card', id, design, ...draw }),
+  card: (id, design, draw, mark = SHOT_MARK) => ask({ kind: 'card', id, design, mark, ...draw }),
   designs: (draw) => ask({ kind: 'designs', ...draw }),
   upload: (id) => ask({ kind: 'upload', id }),
   forget: (id) => { void ask({ kind: 'forget', id }).catch(() => undefined); },
   strip: (draw, width, height) => ask({ kind: 'strip', width, height, ...draw }),
   name: (width, height) => ask({ kind: 'name', width, height }),
+  link: (width, height, link) => ask({ kind: 'link', width, height, link }),
 });

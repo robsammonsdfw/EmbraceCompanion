@@ -11,7 +11,8 @@
 //
 // Share opens the phone's own share menu (Instagram, Messages, anything
 // installed). Save to Photos asks for the save-only permission the first
-// time, in plain words first.
+// time, in plain words first. Both send what sending.ts makes: the shot with
+// "Made with EmbraceHealthAI" and the member's short link (launch Phase 2).
 //
 // A clip has its numbers put on after it is recorded (clips.ts). Until that
 // is done this shows how far along it is; Keep goes back to the camera and
@@ -23,7 +24,7 @@
 'use no memo';
 
 import { useVideoPlayer, VideoView } from 'expo-video';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { saveToPhotos, shareFile } from '@/shell/media';
@@ -37,6 +38,7 @@ import { AUTO_TRIES, finishClip, useClipJob } from './clips';
 import type { DesignChoice, Drawer } from './drawing';
 import { designsFor, PLAIN, redrawIn, setAddToActivity } from './make';
 import { clipLength } from './numbers';
+import { linkAsker, outgoingClip, outgoingPhoto } from './sending';
 import { addedToActivity, deleteShot, pictureFile, shareFileOf, type Shot } from './shots';
 
 /** Design thumbnails are drawn in white, so their tiles are dark in both themes. */
@@ -69,8 +71,13 @@ const Action: React.FC<{ icon: IconName; title: string; onPress: () => void; pri
   );
 };
 
-/** Share and Save to Photos for one file, with the plain-words card before the phone's first Photos question. */
-const useSending = (path: string, type: 'image/jpeg' | 'video/mp4') => {
+/**
+ * Share and Save to Photos for one shot, with the plain-words card before the
+ * phone's first Photos question. outgoing() makes the file that leaves (with
+ * the member's short link on it); it never fails, at worst it hands back the
+ * shot as it is.
+ */
+const useSending = (outgoing: () => Promise<string>, type: 'image/jpeg' | 'video/mp4') => {
   const [busy, setBusy] = useState<'share' | 'save' | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [askPhotos, setAskPhotos] = useState(false);
@@ -78,13 +85,13 @@ const useSending = (path: string, type: 'image/jpeg' | 'video/mp4') => {
   const share = async () => {
     setBusy('share');
     setNote(null);
-    try { await shareFile(path, type); } catch (e) { setNote({ ok: false, text: `Couldn’t open the share menu. ${say(e)}` }); } finally { setBusy(null); }
+    try { await shareFile(await outgoing(), type); } catch (e) { setNote({ ok: false, text: `Couldn’t open the share menu. ${say(e)}` }); } finally { setBusy(null); }
   };
   const save = async () => {
     setBusy('save');
     setNote(null);
     try {
-      const r = await saveToPhotos(path);
+      const r = await saveToPhotos(await outgoing());
       if (r === 'saved') setPref('perm.photos', 'granted');
       setNote(r === 'saved' ? { ok: true, text: 'Saved to Photos.' }
         : { ok: false, text: 'Saving to Photos is turned off for the Companion. Turn it on in your phone’s Settings, then try again.' });
@@ -115,7 +122,9 @@ export const ShotView: React.FC<ShotViewProps> = (props) =>
 
 const PhotoShot: React.FC<ShotViewProps> = ({ shot, drawer, keepTitle, onKeep, onDeleted, onChange }) => {
   const path = pictureFile(shot).uri;
-  const { busy, note, setNote, askPhotos, setAskPhotos, share, save, startSave } = useSending(path, 'image/jpeg');
+  // One short link per shot while it's open (sending.ts).
+  const askLink = useMemo(() => linkAsker(), [shot.id]);
+  const { busy, note, setNote, askPhotos, setAskPhotos, share, save, startSave } = useSending(async () => outgoingPhoto(drawer, shot, await askLink()), 'image/jpeg');
   const [drawing, setDrawing] = useState(false);
   const [designs, setDesigns] = useState<DesignChoice[] | null>(null);
   const [picking, setPicking] = useState(false);
@@ -241,7 +250,13 @@ const ClipShot: React.FC<ShotViewProps> = ({ shot, drawer, keepTitle, onKeep, on
   const done = clip?.state === 'done';
   const job = useClipJob(shot.id);
   const path = shareFileOf(shot).uri;
-  const { busy, note, askPhotos, setAskPhotos, share, save, startSave } = useSending(path, 'video/mp4');
+  // One short link per shot while it's open; laying it over the clip takes a moment, shown as a percent.
+  const askLink = useMemo(() => linkAsker(), [shot.id]);
+  const [linking, setLinking] = useState<number | null>(null);
+  const outgoing = async () => {
+    try { return await outgoingClip(drawer, shot, await askLink(), (f) => setLinking(Math.round(f * 100))); } finally { setLinking(null); }
+  };
+  const { busy, note, askPhotos, setAskPhotos, share, save, startSave } = useSending(outgoing, 'video/mp4');
   const tries = clip?.tries ?? 0;
 
   // The numbers go on as soon as the clip is shown, and carry on if this screen closes.
@@ -281,6 +296,7 @@ const ClipShot: React.FC<ShotViewProps> = ({ shot, drawer, keepTitle, onKeep, on
         ) : <ClipPlayer key={path} uri={path} />}
       </View>
       {note && <Text style={[st.note, { color: note.ok ? ink.green : ink.orange }]} accessibilityLiveRegion="polite">{note.text}</Text>}
+      {linking !== null && <Text style={[st.note, { color: ink.tealSoft }]} accessibilityLiveRegion="polite">Adding your link… {linking}%</Text>}
       {waiting && (
         <Text style={[st.note, { color: ink.orange }]} accessibilityLiveRegion="polite">
           {clip?.error ? `The numbers couldn’t be put on this clip. ${clip.error}` : 'The numbers aren’t on this clip yet.'} Try again, or share it as it is.

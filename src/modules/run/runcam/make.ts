@@ -23,7 +23,7 @@ const deviceZone = (): string | null => {
 };
 
 /** Runs a drawing that needs the photo; if the page has let it go, hands it over again and tries once more. */
-const withPhoto = async <T,>(drawer: Drawer, id: string, work: () => Promise<T>): Promise<T> => {
+export const withPhoto = async <T,>(drawer: Drawer, id: string, work: () => Promise<T>): Promise<T> => {
   try {
     return await work();
   } catch (e) {
