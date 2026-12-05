@@ -87,6 +87,15 @@ never hand-edit `ios/` or `android/`.
   To turn it on, add a Sentry auth token to EAS as `SENTRY_AUTH_TOKEN`, then remove that line.
 - **Environment.** `<EAS channel>-<ios|android>`. The main app reads iPhone and Android apart from it.
 
+## Purchase buttons (launch Phase 4)
+- **The spec:** `claude/LAUNCH_PHASE4_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE4.md`. Both are in EmbraceMacro.
+- **`src/shell/purchases.ts`.** Every purchase button, in the shell or a module, asks `usePurchaseAction(kind)` and
+  opens the checkout with `openCheckout(url, action)`. On `hide` it shows nothing and says nothing about buying
+  elsewhere. Kinds: `membership`, `image_credits` (digital), `supplements`, `lab_kits`, `telehealth`, `shop_other`.
+- **Fail closed.** Until `/me/purchase-rules` answers, digital products are hidden and the rest open in the browser.
+- **No buttons yet.** The run and MSK modules have none. A module that adds one uses this helper (ask Rob first: it's
+  a shell service).
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.
