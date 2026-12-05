@@ -25,6 +25,7 @@ import { loadSession, useSession } from '@/shell/auth';
 import { useLinkSignIn } from '@/shell/linkSignIn';
 // Defines the location task before the system delivers points to it.
 import '@/shell/location';
+import { initCrashReports, setCrashUser } from '@/shell/crashReports';
 import { SignIn } from '@/shell/SignIn';
 import { useAppOpen } from '@/shell/tracking';
 import { useTheme } from '@/shell/theme';
@@ -41,6 +42,9 @@ const FONTS = {
   Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold, Outfit_900Black,
   BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold,
 };
+
+// Crash reports, as early as possible (does nothing in a build made before Sentry was added).
+initCrashReports();
 
 // Keep the splash up until the fonts are in, so numbers never jump.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -59,6 +63,9 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => { if (fontsLoaded || fontError) void SplashScreen.hideAsync().catch(() => undefined); }, [fontsLoaded, fontError]);
+
+  // Crash reports name the member by their numeric id only.
+  useEffect(() => { setCrashUser(session ? session.member.id : null); }, [session]);
 
   // Uploads wait while signed out; send them as soon as someone signs in.
   useEffect(() => { if (session) void processUploads(); }, [session]);

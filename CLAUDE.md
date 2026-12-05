@@ -73,6 +73,20 @@ never hand-edit `ios/` or `android/`.
 - **`go-site/index.html`.** Runs the shared cookie script (EmbraceMacro `docs/ehTrack.js`), pasted inline and
   unchanged, with site `go`. The tracked parameters go on to both the "open it" link and "Continue on the web".
 
+## Crash reports (launch Phase 3)
+- **The spec:** `claude/LAUNCH_PHASE3_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE3.md`. Both are in EmbraceMacro.
+- **`src/shell/crashReports.ts`.** Sentry (`@sentry/react-native`, the Expo plugin in `app.config.js`). It starts in the
+  root layout, and the member is named by their numeric id only.
+- **What may reach Sentry.** Nothing health-related: no PII, screenshots or view hierarchy, and no network, console or
+  tap breadcrumbs. Every message is masked (digits → #, emails → [email]). Don't loosen any of this: Sentry has no BAA
+  on the free plan.
+- **The build.** It's a native library, so it only works in a build made after Dec 4, 2026. In an older build the
+  native part is missing and the file does nothing, so updates still reach older builds.
+- **The DSN.** EAS environment variable `EXPO_PUBLIC_SENTRY_DSN`. Without it, nothing is sent.
+- **Source maps.** Uploading them (for readable stack traces) is off: `SENTRY_DISABLE_AUTO_UPLOAD` in `eas.json`.
+  To turn it on, add a Sentry auth token to EAS as `SENTRY_AUTH_TOKEN`, then remove that line.
+- **Environment.** `<EAS channel>-<ios|android>`. The main app reads iPhone and Android apart from it.
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.

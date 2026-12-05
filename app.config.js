@@ -159,6 +159,10 @@ const config = {
         iosMicrophonePermission: MIC_TEXT,
       },
     ],
+    // Crash reports (src/shell/crashReports.ts): Sentry's native part. Needs a new build.
+    // Uploading source maps (readable stack traces) is off in eas.json
+    // (SENTRY_DISABLE_AUTO_UPLOAD) until a Sentry auth token is added to EAS.
+    ['@sentry/react-native/expo', { url: 'https://sentry.io/' }],
   ],
   experiments: {
     reactCompiler: true,
