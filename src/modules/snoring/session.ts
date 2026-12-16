@@ -22,6 +22,7 @@ import { ensureAndroidNotifications } from '@/shell/permissions';
 import { restoreAudio } from '@/shell/speech';
 
 import { ClipKeeper } from './clips';
+import { nextAt, playBedtime, startAlarm, stopAlarm, stopBedtime, type SoundKey } from './sounds';
 import { SnoreDetector, type NightReport } from './detector';
 import { saveFinishedNight, type LocalNight } from './nights';
 
@@ -29,17 +30,25 @@ const SAMPLE_RATE = 16_000;
 const BUFFER = 1_600; // 100 ms
 
 export type NightPlan = {
+  /** Time to sleep: listening starts after this, and the bedtime sound plays until then. */
   delayMin: number;
-  /** Stop on its own after this many hours; null = until Stop is pressed. */
+  /** Stop on its own after this many hours; null = until Stop is pressed (or the alarm). */
   stopAfterHours: number | null;
+  /** Keep recordings of each snore on this phone (on by default). */
   clips: boolean;
-  woreZquiet: boolean | null;
+  sound: SoundKey;
+  /** Wake-up time "07:30", or null for no alarm. */
+  alarm: string | null;
+  /** Tonight's factors and remedies (options.ts keys). */
+  factors: string[];
+  remedies: string[];
 };
 
 export type SessionState =
   | { phase: 'idle' }
-  | { phase: 'recording'; startedAt: number; listeningFrom: number; stopAt: number | null; interrupted: boolean; clips: number; plan: NightPlan }
+  | { phase: 'recording'; startedAt: number; listeningFrom: number; stopAt: number | null; alarmAt: number | null; interrupted: boolean; clips: number; plan: NightPlan }
   | { phase: 'saving' }
+  | { phase: 'alarm'; nightId: string | null }
   | { phase: 'error'; message: string };
 
 let state: SessionState = { phase: 'idle' };
@@ -64,7 +73,8 @@ const newId = () => `n-${Date.now().toString(36)}-${Math.random().toString(36).s
 const open = async (r: AudioRecorder) => {
   AudioManager.setSystemOptions({
     // measurement: no automatic gain, so loudness compares night to night.
-    ios: { category: 'playAndRecord', mode: 'measurement', options: ['mixWithOthers', 'allowBluetoothA2DP'] },
+    // defaultToSpeaker: the bedtime sound and the alarm come out of the speaker, not the earpiece.
+    ios: { category: 'playAndRecord', mode: 'measurement', options: ['mixWithOthers', 'allowBluetoothA2DP', 'defaultToSpeaker'] },
   });
   await AudioManager.setAudioSessionActivity(true);
   const started = await r.start();
@@ -102,7 +112,8 @@ export const startNight = async (plan: NightPlan) => {
     const st = state;
     if (st.phase === 'recording') {
       if (clips && clips.count !== st.clips) set({ ...st, clips: clips.count });
-      if (st.stopAt !== null && now >= st.stopAt) void stopNight();
+      if (st.alarmAt !== null && now >= st.alarmAt) void ringAlarm();
+      else if (st.stopAt !== null && now >= st.stopAt) void stopNight();
     }
   });
   if (ready.status === 'error') { set({ phase: 'error', message: ready.message }); return; }
@@ -121,7 +132,9 @@ export const startNight = async (plan: NightPlan) => {
       if (ev.type === 'ended' && recorder) void open(recorder).then(() => set({ ...st, interrupted: false })).catch(() => undefined);
     });
     await open(r);
-    set({ phase: 'recording', startedAt, listeningFrom, stopAt: plan.stopAfterHours ? listeningFrom + plan.stopAfterHours * 3600_000 : null, interrupted: false, clips: 0, plan });
+    if (plan.sound !== 'none' && plan.delayMin > 0) playBedtime(plan.sound, plan.delayMin);
+    set({ phase: 'recording', startedAt, listeningFrom, stopAt: plan.stopAfterHours ? listeningFrom + plan.stopAfterHours * 3600_000 : null,
+      alarmAt: plan.alarm ? nextAt(plan.alarm, listeningFrom) : null, interrupted: false, clips: 0, plan });
   } catch (e) {
     await teardown();
     set({ phase: 'error', message: `The microphone isn’t available right now. ${(e as Error).message || ''}`.trim() });
@@ -129,6 +142,9 @@ export const startNight = async (plan: NightPlan) => {
 };
 
 const teardown = async () => {
+  stopBedtime(); stopAlarm();
+  if (alarmTimeout) clearTimeout(alarmTimeout);
+  alarmTimeout = null;
   interruptSub?.remove(); interruptSub = null;
   if (recorder) { recorder.clearOnAudioReady(); await recorder.stop().catch(() => undefined); }
   recorder = null;
@@ -137,29 +153,58 @@ const teardown = async () => {
   await restoreAudio().catch(() => undefined);
 };
 
-/** Stops, works out the report and saves it (on the phone, and sends it when it can). Returns the night's id. */
+/** Works out the report and saves it (on the phone, and sends it when it can). Null when nothing was listened to. */
+const finishAndSave = async (plan: NightPlan, ended: number): Promise<string | null> => {
+  let report: NightReport;
+  if (detector) report = detector.finish(ended);
+  else return null; // stopped before the delay was over
+  const kept = clips ? await clips.finish().catch(() => []) : [];
+  const night: LocalNight = saveFinishedNight({
+    clientNightId, report, factors: plan.factors, remedies: plan.remedies, clips: kept,
+    platform: Platform.OS === 'ios' ? 'ios' : 'android', utcOffsetMin: -new Date().getTimezoneOffset(),
+  });
+  detector = null; clips = null;
+  return night.clientNightId;
+};
+
+/** Stops, works out the report and saves it. Returns the night's id. */
 export const stopNight = async (): Promise<string | null> => {
   const st = state;
   if (st.phase !== 'recording' || stopping) return null;
   stopping = true;
   set({ phase: 'saving' });
-  await teardown();
   const ended = Date.now();
-  let report: NightReport;
-  if (detector) report = detector.finish(ended);
-  else {
-    // Stopped before the delay was over: nothing was listened to.
-    set({ phase: 'idle' });
-    return null;
-  }
-  const kept = clips ? await clips.finish().catch(() => []) : [];
-  const night: LocalNight = saveFinishedNight({
-    clientNightId, report, woreZquiet: st.plan.woreZquiet, clips: kept,
-    platform: Platform.OS === 'ios' ? 'ios' : 'android', utcOffsetMin: -new Date().getTimezoneOffset(),
-  });
-  detector = null; clips = null;
+  await teardown();
+  const id = await finishAndSave(st.plan, ended);
   set({ phase: 'idle' });
-  return night.clientNightId;
+  return id;
+};
+
+let alarmTimeout: ReturnType<typeof setTimeout> | null = null;
+let alarmNight: string | null = null;
+
+/**
+ * Wake-up time: the night is saved, then the alarm rings. The microphone stays
+ * open (ignored) until the member stops the alarm: that's what keeps the app
+ * running with the phone locked, so the alarm can be heard.
+ */
+const ringAlarm = async () => {
+  const st = state;
+  if (st.phase !== 'recording' || stopping) return;
+  stopping = true;
+  alarmNight = await finishAndSave(st.plan, Date.now());
+  startAlarm();
+  set({ phase: 'alarm', nightId: alarmNight });
+  alarmTimeout = setTimeout(() => { void dismissAlarm(); }, 10 * 60_000);
+};
+
+/** Stops the alarm. Returns the night it ended. */
+export const dismissAlarm = async (): Promise<string | null> => {
+  const id = alarmNight;
+  alarmNight = null;
+  await teardown();
+  set({ phase: 'idle' });
+  return id;
 };
 
 export const clearError = () => { if (state.phase === 'error') set({ phase: 'idle' }); };

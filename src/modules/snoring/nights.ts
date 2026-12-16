@@ -16,24 +16,15 @@ import { enqueueUpload } from '@/shell/uploads';
 import { deleteClipFile, deleteNightClips, pruneOldClips, type ClipInfo } from './clips';
 import type { NightReport } from './detector';
 
-export const TAGS = [
-  { key: 'alcohol', label: 'Alcohol' },
-  { key: 'congestion', label: 'Blocked nose or cold' },
-  { key: 'back', label: 'Slept on my back' },
-  { key: 'side', label: 'Slept on my side' },
-  { key: 'stomach', label: 'Slept on my stomach' },
-  { key: 'late_meal', label: 'Late meal' },
-  { key: 'sleep_aid', label: 'Sleeping pill' },
-  { key: 'other', label: 'Something else' },
-] as const;
-export type TagKey = (typeof TAGS)[number]['key'];
-
 export type LocalNight = {
   clientNightId: string;
   report: NightReport;
   woreZquiet: boolean | null;
   partnerRating: number | null;
-  tags: TagKey[];
+  /** What was different that night (options.ts FACTORS keys, or the member's own c_… keys). */
+  factors: string[];
+  /** What the member tried (options.ts REMEDIES keys). ZQuiet is 'zquiet'. */
+  remedies: string[];
   note: string;
   clips: ClipInfo[];
   platform: 'ios' | 'android';
@@ -63,7 +54,13 @@ const emit = () => { version += 1; listeners.forEach((l) => l()); };
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 const changeCount = () => version;
 
-const parse = (s: string): LocalNight | null => { try { return JSON.parse(s) as LocalNight; } catch { return null; } };
+/** Nights saved by version 1.2.0 have `tags` and only woreZquiet; read them as factors and remedies. */
+const parse = (s: string): LocalNight | null => {
+  try {
+    const n = JSON.parse(s) as LocalNight & { tags?: string[] };
+    return { ...n, factors: n.factors ?? n.tags ?? [], remedies: n.remedies ?? (n.woreZquiet === true ? ['zquiet'] : []) };
+  } catch { return null; }
+};
 
 export const listNights = (): LocalNight[] =>
   table().getAllSync<{ body: string }>('SELECT body FROM snore_nights ORDER BY ended_at DESC LIMIT 120')
@@ -85,9 +82,11 @@ export const useNight = (id: string | null): LocalNight | null => nightAt(id, us
 const bodyFor = (n: LocalNight) => ({
   clientNightId: n.clientNightId,
   ...n.report,
-  woreZquiet: n.woreZquiet ?? undefined,
+  woreZquiet: n.remedies.includes('zquiet') ? true : n.woreZquiet ?? undefined,
   partnerRating: n.partnerRating,
-  tags: n.tags,
+  factors: n.factors,
+  remedies: n.remedies,
+  periods: undefined,
   note: n.note || null,
   platform: n.platform,
   utcOffsetMin: n.utcOffsetMin,
@@ -99,17 +98,18 @@ const write = (n: LocalNight) => {
   emit();
 };
 
-export const saveFinishedNight = (o: { clientNightId: string; report: NightReport; woreZquiet: boolean | null; clips: ClipInfo[]; platform: 'ios' | 'android'; utcOffsetMin: number }): LocalNight => {
-  const n: LocalNight = { ...o, partnerRating: null, tags: [], note: '', revision: 1 };
+export const saveFinishedNight = (o: { clientNightId: string; report: NightReport; factors: string[]; remedies: string[]; clips: ClipInfo[]; platform: 'ios' | 'android'; utcOffsetMin: number }): LocalNight => {
+  const n: LocalNight = { ...o, woreZquiet: o.remedies.includes('zquiet') ? true : null, partnerRating: null, note: '', revision: 1 };
   write(n);
   return n;
 };
 
 /** The member's own answers about a night. */
-export const updateNight = (id: string, patch: Partial<Pick<LocalNight, 'woreZquiet' | 'partnerRating' | 'tags' | 'note'>>) => {
+export const updateNight = (id: string, patch: Partial<Pick<LocalNight, 'partnerRating' | 'factors' | 'remedies' | 'note'>>) => {
   const n = getNight(id);
   if (!n) return;
-  write({ ...n, ...patch, revision: n.revision + 1 });
+  const remedies = patch.remedies ?? n.remedies;
+  write({ ...n, ...patch, woreZquiet: remedies.includes('zquiet') ? true : patch.remedies ? false : n.woreZquiet, revision: n.revision + 1 });
 };
 
 export const removeClip = (id: string, file: string) => {

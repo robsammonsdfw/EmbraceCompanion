@@ -12,7 +12,7 @@
 // Plain JavaScript, run by Node alone (22.6 or newer reads the .ts file).
 // ============================================================================
 
-import { SnoreDetector, confirmSnores } from '../src/modules/snoring/detector.ts';
+import { SnoreDetector, confirmSnores, snoreIndex, breathingWord } from '../src/modules/snoring/detector.ts';
 
 const SR = 16000;
 let pass = 0, fail = 0;
@@ -113,6 +113,48 @@ const run = (samples, startMs = Date.UTC(2026, 11, 15, 6, 0, 0)) => {
   ok(!confirmSnores([s(0), s(4)]).some(Boolean), 'only two: not yet');
   ok(!confirmSnores([s(0), s(20), s(40)]).some(Boolean), '20 s apart: not breathing rhythm');
   ok(confirmSnores([s(0), s(4), s(5, false), s(8)]).filter(Boolean).length === 3, 'a non-snore sound in between is ignored');
+}
+
+// 8. acoustic-2: the minute-by-minute timeline, the breathing rate and the Snore Index.
+{
+  const times = []; for (let t = 240; t < 420; t += 4) times.push(t);
+  const { report } = run(night(600, (t) => times.reduce((s, at) => s + snore(t, at), 0)));
+  const b = report.timeline.band;
+  ok(b.length === 10, `timeline has 10 minutes (got ${b.length})`);
+  ok(b.slice(0, 4).every((x) => x === 0) && b.slice(4, 7).every((x) => x >= 1 && x <= 3) && b.slice(8).every((x) => x === 0), `quiet, snoring, quiet minutes (got ${b.join(',')})`);
+  ok(report.breathing.rateBrpm !== null && Math.abs(report.breathing.rateBrpm - 15) <= 1, `breathing rate about 15 a minute (got ${report.breathing.rateBrpm})`);
+  ok(report.breathing.interruptions === 0, `steady snoring: no interruptions (got ${report.breathing.interruptions})`);
+  ok(report.periods.length === 1 && report.periods[0].start >= 239 && report.periods[0].start <= 241, 'one period for the player, at 4 min');
+  ok(snoreIndex({ light: 60, loud: 30, very_loud: 10 }, 480) === 31 && snoreIndex({ light: 1, loud: 0, very_loud: 0 }, 0) === 0, 'Snore Index matches the server');
+  ok(breathingWord(0, 480) === 'Steady' && breathingWord(60, 480) === 'Some interruptions' && breathingWord(200, 480) === 'Many interruptions' && breathingWord(3, 30) === null, 'breathing words');
+}
+
+// 9. Snoring with silences of 20 s ended by a louder snore: counted as interruptions.
+{
+  const times = [], loud = new Set();
+  let t = 30;
+  for (let k = 0; k < 6; k++) {
+    for (let j = 0; j < 6; j++) { times.push(t); t += 4; }
+    t += 20;                 // the silence
+    loud.add(t); times.push(t); t += 4;
+  }
+  const { report } = run(night(Math.ceil(t + 30), (x) => times.reduce((s, at) => s + snore(x, at, loud.has(at) ? 0.3 : 0.06), 0)));
+  ok(report.breathing.interruptions >= 5 && report.breathing.interruptions <= 6, `interruptions found (got ${report.breathing.interruptions} of 6)`);
+  ok(report.breathing.steadyPct !== null && report.breathing.steadyPct < 100, `steady share below 100% (got ${report.breathing.steadyPct})`);
+}
+
+// 10. A gap in the recording shows as "not heard" minutes in the timeline.
+{
+  const startMs = Date.UTC(2026, 11, 15, 6, 0, 0);
+  const d = new SnoreDetector(SR, startMs);
+  const a = night(120, () => 0);
+  for (let i = 0; i < a.length; i += 1600) d.push(a.subarray(i, i + 1600), startMs + ((i + 1600) / SR) * 1000);
+  const b2 = night(120, () => 0, 7);
+  const off = 420_000; // resumes at 7 min
+  for (let i = 0; i < b2.length; i += 1600) d.push(b2.subarray(i, i + 1600), startMs + off + ((i + 1600) / SR) * 1000);
+  const r = d.finish(startMs + off + 120_000);
+  const tl = r.timeline.band;
+  ok(tl[0] === 0 && tl[3] === -1 && tl[4] === -1 && tl[8] === 0, `gap minutes are "not heard" (got ${tl.join(',')})`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

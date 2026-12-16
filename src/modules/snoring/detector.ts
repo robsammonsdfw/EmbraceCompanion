@@ -20,10 +20,18 @@
 //
 // Loudness is "dB above your room's quiet level", not a calibrated decibel
 // meter: phones' microphones differ. It can't tell whose snoring it hears.
-// It isn't a medical test and never looks for breathing pauses.
+//
+// Version "acoustic-2" (Dec 16, 2026) adds, from the same sounds:
+//   6. A minute-by-minute timeline: each minute's band (quiet, light, loud,
+//      very loud, other noise, or not heard) and its loudness.
+//   7. Breathing: the rate is 60 ÷ the median time between breaths in rhythmic
+//      runs. An interruption is a silence of 10–60 s inside snoring, ended by a
+//      sound louder than the run before it. The member sees a word (steady,
+//      some or many interruptions); the per-hour count goes to the team for
+//      referrals. It isn't a medical test and never names a condition.
 // ============================================================================
 
-export const DETECTOR_VERSION = 'acoustic-1';
+export const DETECTOR_VERSION = 'acoustic-2';
 
 const FRAME_SEC = 0.05;
 const FLOOR_WINDOW_SEC = 60;
@@ -38,6 +46,10 @@ const RHYTHM_MAX_SEC = 10;
 const RHYTHM_RUN = 3;
 const PERIOD_GAP_SEC = 30;
 const GAP_SEC = 5;                    // no audio for this long counts as a gap (call, the phone stopping the app)
+const PAUSE_MIN_SEC = 10;             // a breathing interruption: silence this long inside snoring…
+const PAUSE_MAX_SEC = 60;             // …but not longer (that's just the snoring stopping)
+const PAUSE_LOUDER_DB = 3;            // …ended by a sound at least this much louder than the run before it
+const NOISE_MIN_SEC = 5;              // a minute with this much non-snore sound is "other noise"
 
 export type Sound = {
   /** Seconds from the start of the night. */
@@ -69,6 +81,11 @@ export type NightReport = {
   intensityBands: { quiet: number; light: number; loud: number; very_loud: number };
   hourly: HourRow[];
   noiseMin: number;
+  /** One entry per minute of the night. band: -1 not heard, 0 quiet, 1 light, 2 loud, 3 very loud, 4 other noise. db: loudness above the room. */
+  timeline: { band: number[]; db: number[] };
+  breathing: { rateBrpm: number | null; steadyPct: number | null; interruptions: number };
+  /** Seconds from the start of each snoring period, for the player. */
+  periods: { start: number; end: number; band: 1 | 2 | 3 }[];
 };
 
 // ---- FFT (radix 2, in place) ------------------------------------------------------
@@ -269,6 +286,39 @@ export const confirmSnores = (sounds: Sound[]): boolean[] => {
 };
 
 const band = (db: number) => (db < 10 ? 'light' : db < 20 ? 'loud' : 'very_loud');
+const bandCode = (db: number): 1 | 2 | 3 => (db < 10 ? 1 : db < 20 ? 2 : 3);
+const medianOf = (xs: number[]) => { if (!xs.length) return null; const a = [...xs].sort((p, q) => p - q); const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+
+/** Pure: breathing rate from rhythmic runs, and interruptions inside snoring. */
+export const breathingFrom = (sounds: Sound[], snore: boolean[], monitoredSec: number) => {
+  // Rate: gaps of 2–10 s between consecutive sounds, in runs of 4+ such gaps.
+  const gaps: number[] = [];
+  let run: number[] = [];
+  const flush = () => { if (run.length >= 4) gaps.push(...run); run = []; };
+  for (let i = 1; i < sounds.length; i++) {
+    const g = sounds[i].start - sounds[i - 1].start;
+    if (g >= RHYTHM_MIN_SEC && g <= RHYTHM_MAX_SEC) run.push(g); else flush();
+  }
+  flush();
+  const med = medianOf(gaps);
+  const rateBrpm = med ? round1(60 / med) : null;
+  // Interruptions: between two snores, 10–60 s of silence, ended by a louder sound.
+  const idx = snore.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+  let interruptions = 0, pauseSec = 0;
+  for (let k = 1; k < idx.length; k++) {
+    const a = sounds[idx[k - 1]], b = sounds[idx[k]];
+    const silence = b.start - a.end;
+    if (silence < PAUSE_MIN_SEC || silence > PAUSE_MAX_SEC) continue;
+    const before = idx.slice(Math.max(0, k - 4), k).map((j) => sounds[j].meanDb);
+    const ref = before.reduce((x, y) => x + y, 0) / before.length;
+    // Nothing else heard in the silence (a sound in between means breathing went on, just quietly).
+    const quiet = !sounds.some((s) => s.start > a.end && s.start < b.start);
+    if (quiet && b.peakDb >= ref + PAUSE_LOUDER_DB) { interruptions += 1; pauseSec += silence; }
+  }
+  const snoreSpan = idx.length ? sounds[idx[idx.length - 1]].end - sounds[idx[0]].start : 0;
+  const steadyPct = monitoredSec > 0 && rateBrpm !== null ? Math.max(0, Math.min(100, Math.round(100 * (1 - pauseSec / Math.max(600, snoreSpan))))) : null;
+  return { rateBrpm, steadyPct, interruptions };
+};
 
 /** Pure: sounds → the morning report. */
 export const buildReport = (sounds: Sound[], o: { startedAtMs: number; endedAtMs: number; totalSec: number; heardSec: number; heardPerMinute: number[] }): NightReport => {
@@ -319,6 +369,24 @@ export const buildReport = (sounds: Sound[], o: { startedAtMs: number; endedAtMs
   const peak = snores.length ? Math.max(...snores.map((s) => s.peakDb)) : null;
   const longest = periods.length ? Math.max(...periods.map((p) => p.end - p.start)) : 0;
   const gapMin = Math.max(0, (o.totalSec - monitoredSec) / 60);
+
+  // Minute by minute.
+  const minutes = Math.min(900, Math.ceil(o.totalSec / 60));
+  const tBand: number[] = [], tDb: number[] = [];
+  const noiseSecIn: number[] = new Array(minutes).fill(0);
+  sounds.forEach((s, i) => { if (!snore[i]) { const m = Math.floor(s.start / 60); if (m < minutes) noiseSecIn[m] += s.end - s.start; } });
+  const periodBand = periods.map((p) => { const avg = p.dbs.reduce((a, b) => a + b, 0) / p.dbs.length; return { start: p.start, end: p.end, band: bandCode(avg), db: avg }; });
+  for (let m = 0; m < minutes; m++) {
+    const heard = o.heardPerMinute[m] ?? 0;
+    if (heard < 20) { tBand.push(-1); tDb.push(0); continue; }
+    const from = m * 60, to = from + 60;
+    const over = periodBand.filter((p) => p.start < to && p.end > from);
+    if (over.length) {
+      const top = over.reduce((a, b) => (b.band > a.band ? b : a));
+      tBand.push(top.band); tDb.push(round1(Math.max(...over.map((p) => p.db))));
+    } else if (noiseSecIn[m] >= NOISE_MIN_SEC) { tBand.push(4); tDb.push(0); }
+    else { tBand.push(0); tDb.push(0); }
+  }
   return {
     detectorVersion: DETECTOR_VERSION,
     startedAt: new Date(o.startedAtMs).toISOString(),
@@ -337,7 +405,21 @@ export const buildReport = (sounds: Sound[], o: { startedAtMs: number; endedAtMs
       ...r, monitoredMin: Math.round(r.monitoredMin), snoreMin: round1(r.snoreMin), avgDb: d.length ? round1(d.reduce((a, b) => a + b, 0) / d.length) : null,
     })),
     noiseMin: round1(noiseSec / 60),
+    timeline: { band: tBand, db: tDb },
+    breathing: breathingFrom(sounds, snore, monitoredSec),
+    periods: periodBand.map((p) => ({ start: Math.round(p.start), end: Math.round(p.end), band: p.band })),
   };
+};
+
+/** Pure: the Snore Index, 0–100 — light, loud and very loud minutes weighted 1, 2, 3, per minute listened. Same as the server. */
+export const snoreIndex = (b: { light: number; loud: number; very_loud: number }, monitoredMin: number) =>
+  monitoredMin > 0 ? Math.max(0, Math.min(100, Math.round((100 * (b.light + 2 * b.loud + 3 * b.very_loud)) / monitoredMin))) : 0;
+
+/** Words for the breathing level the member sees (never a diagnosis). */
+export const breathingWord = (interruptions: number, monitoredMin: number) => {
+  if (monitoredMin < 60) return null;
+  const perHour = interruptions / (monitoredMin / 60);
+  return perHour < 5 ? 'Steady' : perHour < 15 ? 'Some interruptions' : 'Many interruptions';
 };
 
 /** Words for a loudness level, for the report. */

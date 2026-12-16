@@ -74,6 +74,13 @@ never hand-edit `ios/` or `android/`.
 - **Background.** `react-native-audio-api` plugin: iPhone audio background mode; Android microphone foreground service
   shown while the recording notification is up. These are native settings: version 1.2.0 needs a new build.
 - **`npm run check:snore`** must pass before a push that touches `detector.ts`.
+- **v2 (Dec 16 2026, Amit's SnoreLab-style screens).** Bottom tabs Record / Results / Trends / Learn / Settings
+  (`SnoringHome.tsx`), the night timeline and player, Summary / Breathing / Body / Insights (`NightView.tsx`), factor and
+  remedy grids (`options.ts`, same keys as the server), bedtime sounds and the alarm (`sounds.ts`, react-native-audio-api's
+  AudioContext: no new build), Learn articles from `GET /sleep/snoring/articles`. Detector `acoustic-2` adds the
+  minute timeline and breathing (rate, interruptions). Recordings are **on by default** (Rob), 8 kHz, phone only, 7 days.
+  Breathing is shown in words only; the per-hour count goes to the team for referrals. Spec: EmbraceMacro
+  `docs/SNORING_TRACKER_V2.md`.
 
 ## Where members came from (launch Phase 2)
 - **The spec:** `claude/LAUNCH_PHASE2_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE2.md`. Both are in EmbraceMacro.

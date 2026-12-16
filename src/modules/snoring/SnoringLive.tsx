@@ -9,7 +9,8 @@ import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
 import { font, themed, useTheme } from '@/shell/theme';
 import { Body, Button, Card, Ionicons, Screen } from '@/shell/ui';
 
-import { stopNight } from './session';
+import { dismissAlarm, stopNight } from './session';
+import { SOUNDS } from './sounds';
 import { useSession } from './useSnoring';
 
 const useStyles = themed((t) => StyleSheet.create({
@@ -54,6 +55,21 @@ export function SnoringLive() {
     } },
   ]);
 
+  if (session.phase === 'alarm') {
+    return (
+      <Screen>
+        <View style={s.center}>
+          <Ionicons name="sunny" size={48} color={t.amber} />
+          <Text style={[s.clock, { fontSize: 54, lineHeight: 58 }]}>Good morning</Text>
+          <Text style={s.sub}>Your night is saved.</Text>
+        </View>
+        <Button title="Stop the alarm and see my night" icon="alarm-outline" onPress={async () => {
+          const id = await dismissAlarm();
+          router.replace(id ? { pathname: '/snoring/report', params: { id } } : '/snoring');
+        }} />
+      </Screen>
+    );
+  }
   if (session.phase === 'saving') {
     return <Screen><View style={s.center}><Text style={s.label}>Working out your report…</Text></View></Screen>;
   }
@@ -68,8 +84,10 @@ export function SnoringLive() {
         <Text style={s.label}>{waiting ? 'Starts listening in' : 'Listening'}</Text>
         <Text style={s.clock}>{waiting ? `${minsLeft} min` : hms(Math.max(0, (now - session.listeningFrom) / 1000))}</Text>
         <Text style={s.sub}>{session.stopAt ? `Stops on its own at ${new Date(session.stopAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Tap Stop when you get up.'}</Text>
-        {session.plan.woreZquiet === true && <Text style={s.sub}>Wearing ZQuiet tonight</Text>}
-        {session.plan.clips && <Text style={s.sub}>{session.clips} clip{session.clips === 1 ? '' : 's'} kept on this phone</Text>}
+        {waiting && session.plan.sound !== 'none' && <Text style={s.sub}>Playing {SOUNDS.find((x) => x.key === session.plan.sound)?.label.toLowerCase()}. It fades out when listening starts.</Text>}
+        {session.alarmAt && <Text style={s.sub}>Alarm at {new Date(session.alarmAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</Text>}
+        {session.plan.remedies.includes('zquiet') && <Text style={s.sub}>Wearing ZQuiet tonight</Text>}
+        {session.plan.clips && <Text style={s.sub}>{session.clips} recording{session.clips === 1 ? '' : 's'} kept on this phone</Text>}
       </View>
       {session.interrupted && (
         <Card tone="orange"><Body>Another app or a call is using the microphone. Listening picks up again when it’s done; the time in between shows as a gap.</Body></Card>

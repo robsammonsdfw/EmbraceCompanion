@@ -93,6 +93,7 @@ export default function Home() {
         })}
       </View>
 
+      <Label>Health tools</Label>
       <Card style={{ paddingVertical: 4 }}>
         <ListRow icon="body-outline" tint={t.purple} title="Advanced MSK Health" sub="A movement check with your camera" onPress={() => router.push('/msk')} />
         <ListRow icon="pulse-outline" tint={t.rose} title="HRV check" sub="One minute with your camera, for your readiness" onPress={() => router.push('/hrv')} />

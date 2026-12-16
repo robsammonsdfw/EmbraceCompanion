@@ -1,9 +1,11 @@
 // ============================================================================
-// The loudest snoring clips — optional, off unless the member turns it on.
+// Recordings of each snore, for the player — on unless the member turns it off
+// (Rob, Dec 15 2026: on by default, phone only, 7 days).
 // ============================================================================
-// Keeps the last 10 seconds of sound in memory. When a snore-like sound is
-// louder than the quietest clip kept so far, those 10 seconds are written to a
-// WAV file in the Companion's own folder on this phone. At most five per night.
+// Keeps the last 10 seconds of sound in memory. When a snore-like sound ends
+// (at least 30 s after the last clip), those 10 seconds are written, at 8 kHz,
+// to a WAV file in the Companion's own folder on this phone: about 160 KB each.
+// At most 100 per night (about 16 MB); past that the quietest is dropped.
 //
 // Clips never leave the phone: nothing here uploads. They're deleted after
 // seven days, or whenever the member deletes them. To keep one longer the
@@ -15,14 +17,16 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import type { Sound } from './detector';
 
-export const MAX_CLIPS = 5;
+export const MAX_CLIPS = 100;
 export const CLIP_SEC = 10;
 export const KEEP_DAYS = 7;
 const AFTER_SEC = 1.5;          // keep recording this long after the sound ends, then save
-const MIN_APART_SEC = 45;       // don't rewrite files for every snore in a run
+const MIN_APART_SEC = 30;       // one clip per half minute of snoring at most
+const CLIP_RATE = 8_000;        // snoring is low-pitched: 8 kHz keeps it and halves the size
 const MIN_DB = 8;               // only clearly audible sounds
 
-export type ClipInfo = { file: string; atSec: number; peakDb: number };
+/** atSec: the snore, in seconds from the start of the night; fromSec: where the clip's 10 s begin. */
+export type ClipInfo = { file: string; atSec: number; fromSec?: number; peakDb: number };
 
 export const clipsFolder = () => new Directory(Paths.document, 'snoring-clips');
 const nightFolder = (nightId: string) => new Directory(clipsFolder(), nightId);
@@ -87,7 +91,10 @@ export class ClipKeeper {
     const out = new Float32Array(this.filled);
     const start = (this.at - this.filled + ring.length) % ring.length;
     for (let i = 0; i < this.filled; i++) out[i] = ring[(start + i) % ring.length];
-    const rate = this.rate;
+    const step = Math.max(1, Math.round(this.rate / CLIP_RATE));
+    const small = new Float32Array(Math.floor(out.length / step));
+    for (let i = 0; i < small.length; i++) { let sum = 0; for (let k = 0; k < step; k++) sum += out[i * step + k]; small[i] = sum / step; }
+    const rate = Math.round(this.rate / step);
     this.lastSavedAt = s.start;
     this.writing = this.writing.then(async () => {
       const dir = nightFolder(this.nightId);
@@ -95,8 +102,8 @@ export class ClipKeeper {
       const file = new File(dir, `clip-${Math.round(s.start)}.wav`);
       if (file.exists) file.delete();
       file.create();
-      await file.write(wavBytes(out, rate));
-      this.kept.push({ file: file.uri, atSec: Math.round(s.start), peakDb: Math.round(s.peakDb * 10) / 10 });
+      await file.write(wavBytes(small, rate));
+      this.kept.push({ file: file.uri, atSec: Math.round(s.start), fromSec: Math.max(0, Math.round(s.end + AFTER_SEC - small.length / rate)), peakDb: Math.round(s.peakDb * 10) / 10 });
       if (this.kept.length > MAX_CLIPS) {
         this.kept.sort((a, b) => b.peakDb - a.peakDb);
         const drop = this.kept.splice(MAX_CLIPS);
@@ -105,10 +112,10 @@ export class ClipKeeper {
     }).catch(() => undefined);
   }
 
-  /** Waits for the last write; the clips, loudest first. */
+  /** Waits for the last write; the clips, in the order of the night. */
   async finish(): Promise<ClipInfo[]> {
     await this.writing;
-    return [...this.kept].sort((a, b) => b.peakDb - a.peakDb);
+    return [...this.kept].sort((a, b) => a.atSec - b.atSec);
   }
 }
 
