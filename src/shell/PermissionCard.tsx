@@ -64,6 +64,12 @@ const COPY = {
     body: 'The Companion saves the Runcam photos and clips you choose to your photo library. It only adds them. It never looks at your other photos.',
     ask: ensurePhotoSave,
   },
+  snoring: {
+    icon: 'moon' as IconName,
+    title: 'Allow the microphone',
+    body: 'The Snoring Tracker listens through the night while your phone is locked. Sound is analysed on your phone and thrown away; only the numbers in your morning report are saved. Clips are kept only if you turn them on, and only on this phone.',
+    ask: ensureMicrophone,
+  },
   microphone: {
     icon: 'mic' as IconName,
     title: 'Allow the microphone',

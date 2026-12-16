@@ -95,7 +95,8 @@ export default function Home() {
 
       <Card style={{ paddingVertical: 4 }}>
         <ListRow icon="body-outline" tint={t.purple} title="Advanced MSK Health" sub="A movement check with your camera" onPress={() => router.push('/msk')} />
-        <ListRow icon="pulse-outline" tint={t.rose} title="HRV check" sub="One minute with your camera, for your readiness" onPress={() => router.push('/hrv')} last />
+        <ListRow icon="pulse-outline" tint={t.rose} title="HRV check" sub="One minute with your camera, for your readiness" onPress={() => router.push('/hrv')} />
+        <ListRow icon="moon-outline" tint={t.indigo} title="Snoring Tracker" sub="Leave your phone by the bed; see your night in the morning" onPress={() => router.push('/snoring')} last />
       </Card>
 
       <Card style={{ paddingVertical: 4 }}>

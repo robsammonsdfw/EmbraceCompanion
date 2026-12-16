@@ -16,7 +16,7 @@ never hand-edit `ios/` or `android/`.
 ## Who owns what
 | Folder | Owner |
 |---|---|
-| `src/app/`, `src/shell/`, `app.config.js`, `eas.json`, `go-site/` | Main app (EmbraceMacro) session |
+| `src/app/`, `src/shell/`, `app.config.js`, `eas.json`, `go-site/`, `src/modules/snoring/` | Main app (EmbraceMacro) session |
 | `src/modules/run/` | iStride session |
 | `src/modules/msk/`, `plugins/withSencyPods.js` | SencyMSK session |
 
@@ -61,6 +61,19 @@ never hand-edit `ios/` or `android/`.
 - **No new build needed.** It uses libraries already in the 1.1.0 build, so it arrives as an
   update. The camera wording in `app.config.js` now names the HRV check; that text only changes
   on phones with the next build.
+
+## Snoring Tracker (D1, Dec 15 2026)
+- **What it is.** `https://go.embracehealth.ai/snoring` opens `src/modules/snoring/SnoringHome.tsx`. The member starts
+  tonight's recording; the phone listens all night locked; the morning report shows snoring %, snores, longest run,
+  loudness (relative to the room), snoring by hour, ZQuiet yes/no, bed-partner rating and notes. Spec:
+  `claude/AMIT_DEC15_PLAN.md` §3.1; what was built: `docs/SNORING_TRACKER_D1.md` (EmbraceMacro).
+- **Never audio off the phone.** `detector.ts` (pure, `npm run check:snore`) turns samples into numbers and the audio is
+  dropped. Only the numbers go to `POST /sleep/snoring/nights` through the upload queue. Optional clips (`clips.ts`,
+  off by default) stay in the app's folder for 7 days; the member can save one with the share menu.
+- **Not a diagnosis.** No apnea score, no breathing-pause detection. Keep the disclaimer on every screen.
+- **Background.** `react-native-audio-api` plugin: iPhone audio background mode; Android microphone foreground service
+  shown while the recording notification is up. These are native settings: version 1.2.0 needs a new build.
+- **`npm run check:snore`** must pass before a push that touches `detector.ts`.
 
 ## Where members came from (launch Phase 2)
 - **The spec:** `claude/LAUNCH_PHASE2_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE2.md`. Both are in EmbraceMacro.

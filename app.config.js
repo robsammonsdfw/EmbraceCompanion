@@ -7,7 +7,7 @@
 const BUNDLE_ID = 'ai.embracehealth.companion';
 const LINK_HOST = 'go.embracehealth.ai';
 const MIC_TEXT =
-  'The Companion listens to your music for a few seconds to find its beat. Nothing is recorded or saved.';
+  'The Companion uses the microphone for two things you start yourself: listening to your music for a few seconds to find its beat, and the Snoring Tracker, which listens through the night while your phone is locked. Sound is analysed on your phone; only the numbers are saved, and clips are kept on your phone only if you turn them on.';
 const CAMERA_TEXT =
   'The Companion uses the camera for three things you start yourself: a pulse or HRV check, which reads the colour of your fingertip and keeps no picture; Runcam, which takes photos and short clips of your activity with your numbers on them; and an Advanced MSK Health check, which follows how you move to score your movement. Photos and clips stay on your phone unless you share them. For fitness use only, not a medical device.';
 const SAVE_PHOTOS_TEXT = 'The Companion saves the Runcam photos and clips you choose to your photo library.';
@@ -32,7 +32,7 @@ const config = {
   owner: 'rsammons',
   name: 'EmbraceHealthAI Companion',
   slug: 'embracehealthai-companion',
-  version: '1.1.0',
+  version: '1.2.0',
   orientation: 'portrait',
   // A phone app only. Without this line Expo counts the web as a platform too,
   // and `eas update` (which publishes for every platform) stops with "you're
@@ -148,14 +148,24 @@ const config = {
         granularPermissions: [],
       },
     ],
-    // Listening to your music for its beat. Recording only: no extra background
-    // mode or Android service (expo-audio already keeps spoken cues going).
+    // The microphone: a few seconds of your music for its beat, and the Snoring
+    // Tracker all night with the phone locked (src/modules/snoring).
+    //   iPhone:  the audio background mode (expo-audio adds it too) keeps recording going.
+    //   Android: the library's foreground service, declared as a microphone service,
+    //            runs while its "Snoring Tracker is listening" notification shows.
     [
       'react-native-audio-api',
       {
-        iosBackgroundMode: false,
-        androidForegroundService: false,
-        androidPermissions: ['android.permission.RECORD_AUDIO'],
+        iosBackgroundMode: true,
+        androidForegroundService: true,
+        androidFSTypes: ['microphone'],
+        androidFSStopWithTask: true,
+        androidPermissions: [
+          'android.permission.RECORD_AUDIO',
+          'android.permission.FOREGROUND_SERVICE',
+          'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+          'android.permission.POST_NOTIFICATIONS',
+        ],
         iosMicrophonePermission: MIC_TEXT,
       },
     ],

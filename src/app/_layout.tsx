@@ -100,6 +100,9 @@ export default function RootLayout() {
         <Stack.Screen name="run/shots" options={{ title: 'Runcam shots' }} />
         <Stack.Screen name="msk" options={{ title: 'Advanced MSK Health' }} />
         <Stack.Screen name="hrv" options={{ title: 'HRV check' }} />
+        <Stack.Screen name="snoring/index" options={{ title: 'Snoring Tracker' }} />
+        <Stack.Screen name="snoring/live" options={{ title: 'Snoring Tracker', gestureEnabled: false }} />
+        <Stack.Screen name="snoring/report" options={{ title: 'Your night' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
         <Stack.Screen name="proof/runcam" options={{ title: 'Runcam proof' }} />

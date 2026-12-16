@@ -44,6 +44,7 @@ const UTI: Record<string, string> = {
   'image/png': 'public.png',
   'video/mp4': 'public.mpeg-4',
   'video/quicktime': 'com.apple.quicktime-movie',
+  'audio/wav': 'com.microsoft.waveform-audio',
 };
 
 /** Opens the phone's own share menu with one file. Resolves when the menu closes. */

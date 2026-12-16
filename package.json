@@ -62,7 +62,8 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
-    "check:hrv": "node --no-warnings --experimental-strip-types scripts/checkHrv.mjs"
+    "check:hrv": "node --no-warnings --experimental-strip-types scripts/checkHrv.mjs",
+    "check:snore": "node --no-warnings --experimental-strip-types scripts/checkSnore.mjs"
   },
   "private": true
 }
