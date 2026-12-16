@@ -68,9 +68,10 @@ never hand-edit `ios/` or `android/`.
   loudness (relative to the room), snoring by hour, ZQuiet yes/no, bed-partner rating and notes. Spec:
   `claude/AMIT_DEC15_PLAN.md` §3.1; what was built: `docs/SNORING_TRACKER_D1.md` (EmbraceMacro).
 - **Never audio off the phone.** `detector.ts` (pure, `npm run check:snore`) turns samples into numbers and the audio is
-  dropped. Only the numbers go to `POST /sleep/snoring/nights` through the upload queue. Optional clips (`clips.ts`,
-  off by default) stay in the app's folder for 7 days; the member can save one with the share menu.
-- **Not a diagnosis.** No apnea score, no breathing-pause detection. Keep the disclaimer on every screen.
+  dropped. Only the numbers go to `POST /sleep/snoring/nights` through the upload queue. Recordings (`clips.ts`,
+  on by default since v2) stay in the app's folder for 7 days; the member can save one with the share menu.
+- **Not a diagnosis.** No apnea score and no condition named, ever; breathing interruptions are shown as words. Keep the
+  disclaimer on every screen.
 - **Background.** `react-native-audio-api` plugin: iPhone audio background mode; Android microphone foreground service
   shown while the recording notification is up. These are native settings: version 1.2.0 needs a new build.
 - **`npm run check:snore`** must pass before a push that touches `detector.ts`.
