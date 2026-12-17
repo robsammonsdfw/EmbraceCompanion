@@ -138,7 +138,7 @@ never hand-edit `ios/` or `android/`.
 ## Health data: Apple Health / Health Connect (U8, Dec 17 2026)
 - **What it is.** Settings › Health data, or `https://go.embracehealth.ai/health-data` (`src/app/health-data.tsx`). The member
   turns it on; the phone asks; then on each open (at most every 6 hours) and on "Sync now", `src/shell/healthStore.ts`
-  reads blood pressure, glucose, blood oxygen and heart rate since the last sync (first time: 30 days) and sends them to
+  reads blood pressure, glucose, blood oxygen, heart rate and water (Hydration page) since the last sync (first time: 30 days) and sends them to
   `POST /trackers/device-readings`. They land in Symptoms & Trackers as "device reported" with the source app.
 - **Read only.** Nothing is ever written to Apple Health or Health Connect. Heart rate: the last reading of each hour only.
 - **CGM never.** Glucose from a continuous monitor (Dexcom, Libre, Medtronic, Eversense…, matched by the source app's

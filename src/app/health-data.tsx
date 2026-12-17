@@ -92,7 +92,7 @@ export default function HealthData() {
     <Screen>
       <Title>Health data</Title>
       <Body>
-        Bring your blood pressure, glucose, blood oxygen and heart rate from {healthStoreName} into EmbraceHealthAI’s Symptoms & Trackers.
+        Bring your blood pressure, glucose, blood oxygen, heart rate and water from {healthStoreName} into EmbraceHealthAI’s Symptoms & Trackers and Hydration.
         They’re marked “from a device”, with the app they came from.
       </Body>
 

@@ -28,10 +28,10 @@ const READ_PHOTOS_TEXT =
 // so both are kept as they are.
 // Health data (src/shell/healthStore.ts, U8): read only. Nothing is written to Apple Health or Health Connect.
 const HEALTH_READ_TEXT =
-  'If you turn on Health data in Settings, the Companion reads your blood pressure, glucose, blood oxygen and heart rate and saves them to your EmbraceHealthAI Symptoms & Trackers.';
+  'If you turn on Health data in Settings, the Companion reads your blood pressure, glucose, blood oxygen, heart rate and water and saves them to your EmbraceHealthAI Symptoms & Trackers and Hydration.';
 const HEALTH_WRITE_TEXT =
   'The EmbraceHealthAI Companion only reads from Apple Health. It never saves or changes anything in Apple Health.';
-const HEALTH_CONNECT_READ = ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'OXYGEN_SATURATION', 'HEART_RATE'].map(
+const HEALTH_CONNECT_READ = ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'OXYGEN_SATURATION', 'HEART_RATE', 'HYDRATION'].map(
   (t) => `android.permission.health.READ_${t}`,
 );
 const SENCY_MAVEN_REPO = 'https://artifacts.sency.ai/artifactory/release/';

@@ -28,7 +28,7 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 import { mainApi } from './api';
 import { getShellPref, setShellPref } from './storage';
 
-export type Kind = 'bp' | 'glucose' | 'spo2' | 'heart_rate';
+export type Kind = 'bp' | 'glucose' | 'spo2' | 'heart_rate' | 'water';
 export type Reading = {
   kind: Kind;
   at: string;
@@ -87,10 +87,11 @@ const HK_DIA = 'HKQuantityTypeIdentifierBloodPressureDiastolic' as const;
 const HK_GLU = 'HKQuantityTypeIdentifierBloodGlucose' as const;
 const HK_SPO2 = 'HKQuantityTypeIdentifierOxygenSaturation' as const;
 const HK_HR = 'HKQuantityTypeIdentifierHeartRate' as const;
+const HK_WATER = 'HKQuantityTypeIdentifierDietaryWater' as const;
 
 const iosAsk = async (H: HK) => {
   try {
-    return await H.requestAuthorization({ toRead: [HK_SYS, HK_DIA, HK_GLU, HK_SPO2, HK_HR] });
+    return await H.requestAuthorization({ toRead: [HK_SYS, HK_DIA, HK_GLU, HK_SPO2, HK_HR, HK_WATER] });
   } catch {
     return false;
   }
@@ -99,11 +100,12 @@ const iosAsk = async (H: HK) => {
 const iosRead = async (H: HK, since: Date, until: Date): Promise<Reading[]> => {
   const filter = { date: { startDate: since, endDate: until } };
   const safe = <T,>(p: Promise<readonly T[]>) => p.catch(() => [] as readonly T[]);
-  const [bp, glucose, spo2, hr] = await Promise.all([
+  const [bp, glucose, spo2, hr, water] = await Promise.all([
     safe(H.queryCorrelationSamples(HK_BP, { filter, limit: 0, ascending: true })),
     safe(H.queryQuantitySamples(HK_GLU, { filter, limit: 0, ascending: true, unit: 'mg/dL' })),
     safe(H.queryQuantitySamples(HK_SPO2, { filter, limit: 0, ascending: true, unit: '%' })),
     safe(H.queryQuantitySamples(HK_HR, { filter, limit: 0, ascending: true, unit: 'count/min' })),
+    safe(H.queryQuantitySamples(HK_WATER, { filter, limit: 0, ascending: true, unit: 'mL' })),
   ]);
   const from = (x: { sourceRevision?: { source?: { name?: string } } }) => x.sourceRevision?.source?.name || 'Apple Health';
   const bundle = (x: { sourceRevision?: { source?: { bundleIdentifier?: string } } }) => x.sourceRevision?.source?.bundleIdentifier;
@@ -120,6 +122,8 @@ const iosRead = async (H: HK, since: Date, until: Date): Promise<Reading[]> => {
   // HealthKit gives oxygen as a fraction (0.97) in '%' too on some phones; the server turns a fraction into 97.
   for (const o of spo2) if (o.uuid && o.quantity) out.push({ kind: 'spo2', at: at(o.startDate), id: o.uuid, from: from(o), value: o.quantity });
   out.push(...lastPerHour(hr.filter((h) => h.uuid && h.quantity).map((h) => ({ kind: 'heart_rate' as const, at: at(h.startDate), id: h.uuid, from: from(h), value: Math.round(h.quantity) }))));
+  // Water goes to the Hydration page (EmbraceMacro services/hydration.mjs), each drink once.
+  for (const w of water) if (w.uuid && w.quantity >= 10) out.push({ kind: 'water', at: at(w.startDate), id: w.uuid, from: from(w), value: Math.round(w.quantity) });
   return out;
 };
 
@@ -139,7 +143,7 @@ const healthConnect = (): HC | null => {
   return hc;
 };
 
-const HC_READ = ['BloodPressure', 'BloodGlucose', 'OxygenSaturation', 'HeartRate'] as const;
+const HC_READ = ['BloodPressure', 'BloodGlucose', 'OxygenSaturation', 'HeartRate', 'Hydration'] as const;
 const HC_SDK_AVAILABLE = 3;
 
 const androidReady = async (C: HC): Promise<boolean> => {
@@ -173,11 +177,12 @@ const androidFrom = (origin: string | undefined) => (origin ? ANDROID_NAMES.find
 
 const androidRead = async (C: HC, since: Date, until: Date): Promise<Reading[]> => {
   const safe = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
-  const [bp, glucose, spo2, hr] = await Promise.all([
+  const [bp, glucose, spo2, hr, water] = await Promise.all([
     safe(androidAll(C, 'BloodPressure', since, until)),
     safe(androidAll(C, 'BloodGlucose', since, until)),
     safe(androidAll(C, 'OxygenSaturation', since, until)),
     safe(androidAll(C, 'HeartRate', since, until)),
+    safe(androidAll(C, 'Hydration', since, until)),
   ]);
   const out: Reading[] = [];
   for (const r of bp) {
@@ -199,6 +204,11 @@ const androidRead = async (C: HC, since: Date, until: Date): Promise<Reading[]> 
     r.samples.forEach((s, i) => beats.push({ kind: 'heart_rate', at: s.time, id: `${id}:${i}`, from: androidFrom(r.metadata?.dataOrigin), value: s.beatsPerMinute }));
   }
   out.push(...lastPerHour(beats));
+  for (const r of water) {
+    const id = r.metadata?.id;
+    const ml = Math.round(r.volume.inMilliliters);
+    if (id && ml >= 10) out.push({ kind: 'water', at: r.startTime, id, from: androidFrom(r.metadata?.dataOrigin), value: ml });
+  }
   return out;
 };
 
