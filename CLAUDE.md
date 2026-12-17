@@ -127,6 +127,14 @@ never hand-edit `ios/` or `android/`.
   nothing. iPhone: answer yes when `eas build` offers to set up push notifications. Android: needs
   `google-services.json` at the project root and the Firebase key on expo.dev; until then Android builds without push.
 
+## Road Life parked mode (Dec 17 2026, with Neighborhood NC6)
+- **What it is.** `https://go.embracehealth.ai/roadlife` opens `src/shell/ParkedMode.tsx` (Home has a row). The driver
+  ticks "parked in a safe place", the accelerometer must see no movement for 5 minutes (`src/shell/parked.ts`, pure),
+  then `POST /worklife/state` with `source: companion`. Sustained movement sends `unknown`. Decision D10.
+- **Foreground only.** No background sensing and no GPS. Nothing about movement is stored or sent but the state.
+- **No new build.** `expo-sensors` is already in the build, so it arrives as an update.
+- **The server holds pushes** for a Road Life driver who isn't parked (EmbraceMacro `neighborhoodNc6.pushHold`).
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.
