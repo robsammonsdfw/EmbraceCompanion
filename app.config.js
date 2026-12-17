@@ -29,6 +29,8 @@ const READ_PHOTOS_TEXT =
 // Health data (src/shell/healthStore.ts, U8): read only. Nothing is written to Apple Health or Health Connect.
 const HEALTH_READ_TEXT =
   'If you turn on Health data in Settings, the Companion reads your blood pressure, glucose, blood oxygen and heart rate and saves them to your EmbraceHealthAI Symptoms & Trackers.';
+const HEALTH_WRITE_TEXT =
+  'The EmbraceHealthAI Companion only reads from Apple Health. It never saves or changes anything in Apple Health.';
 const HEALTH_CONNECT_READ = ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'OXYGEN_SATURATION', 'HEART_RATE'].map(
   (t) => `android.permission.health.READ_${t}`,
 );
@@ -156,8 +158,9 @@ const config = {
     ],
     // Health data (U8, src/shell/healthStore.ts). iPhone: the HealthKit capability and its texts.
     // Android: what Health Connect needs to show the Companion's privacy note.
-    // Read only (no update text) and no background delivery: it reads when the app opens.
-    ['@kingstinct/react-native-healthkit', { NSHealthShareUsageDescription: HEALTH_READ_TEXT, NSHealthUpdateUsageDescription: false, background: false }],
+    // Read only and no background delivery: it reads when the app opens. Apple still requires the
+    // update text because the HealthKit library can write (App Store Connect error 90683, Dec 17).
+    ['@kingstinct/react-native-healthkit', { NSHealthShareUsageDescription: HEALTH_READ_TEXT, NSHealthUpdateUsageDescription: HEALTH_WRITE_TEXT, background: false }],
     'react-native-health-connect',
     './plugins/withSencyPods',
     // Runcam: save a photo or clip to Photos. Save-only (see READ_PHOTOS_TEXT).
