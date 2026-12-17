@@ -17,13 +17,13 @@
 //   of each hour is sent.
 // - The first sync reaches back 30 days.
 //
-// THE BUILD. Both libraries are native (react-native-health on iPhone,
+// THE BUILD. Both libraries are native (@kingstinct/react-native-healthkit on iPhone,
 // react-native-health-connect on Android), so this only works in a build made
 // after they were added (version 1.3.0). In an older build the native part is
 // missing: this file then does nothing and says "not available".
 // ============================================================================
 
-import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 
 import { mainApi } from './api';
 import { getShellPref, setShellPref } from './storage';
@@ -63,56 +63,63 @@ export const lastPerHour = (list: Reading[]): Reading[] => {
 };
 
 // ---------------------------------------------------------------------------
-// iPhone: Apple Health (react-native-health)
+// iPhone: Apple Health (@kingstinct/react-native-healthkit, built on Nitro)
+// react-native-health was dropped on Dec 17: it uses the old bridge, which
+// React Native 0.88 no longer has, and the iPhone build failed.
 // ---------------------------------------------------------------------------
-type HK = typeof import('react-native-health').default;
-type HKSample = { id?: string; startDate: string; endDate: string; value?: number; sourceName?: string; sourceId?: string; bloodPressureSystolicValue?: number; bloodPressureDiastolicValue?: number };
+type HK = typeof import('@kingstinct/react-native-healthkit');
 let hk: HK | null | undefined;
 const appleHealth = (): HK | null => {
   if (hk !== undefined) return hk;
   try {
-    // The package sets module.exports itself (no default export at run time), whatever its types say.
-    const m = Platform.OS === 'ios' && NativeModules.AppleHealthKit ? (require('react-native-health') as HK & { default?: HK }) : null;
-    hk = m ? m.default ?? m : null;
+    // The library makes its native objects the moment it loads, so check for Nitro first.
+    hk = Platform.OS === 'ios' && TurboModuleRegistry.get('NitroModules') ? (require('@kingstinct/react-native-healthkit') as HK) : null;
+    if (hk && !hk.isHealthDataAvailable()) hk = null;
   } catch {
     hk = null;
   }
   return hk;
 };
 
-const hkCall = (fn: (opts: object, cb: (err: string | null, res: HKSample[]) => void) => void, opts: object) =>
-  new Promise<HKSample[]>((resolve) => fn(opts, (err, res) => resolve(err ? [] : res ?? [])));
+const HK_BP = 'HKCorrelationTypeIdentifierBloodPressure' as const;
+const HK_SYS = 'HKQuantityTypeIdentifierBloodPressureSystolic' as const;
+const HK_DIA = 'HKQuantityTypeIdentifierBloodPressureDiastolic' as const;
+const HK_GLU = 'HKQuantityTypeIdentifierBloodGlucose' as const;
+const HK_SPO2 = 'HKQuantityTypeIdentifierOxygenSaturation' as const;
+const HK_HR = 'HKQuantityTypeIdentifierHeartRate' as const;
 
-const iosAsk = (H: HK) => {
-  const P = H.Constants.Permissions;
-  return new Promise<boolean>((resolve) =>
-    H.initHealthKit(
-      { permissions: { read: [P.BloodPressureSystolic, P.BloodPressureDiastolic, P.BloodGlucose, P.OxygenSaturation, P.HeartRate], write: [] } },
-      (err) => resolve(!err),
-    ),
-  );
+const iosAsk = async (H: HK) => {
+  try {
+    return await H.requestAuthorization({ toRead: [HK_SYS, HK_DIA, HK_GLU, HK_SPO2, HK_HR] });
+  } catch {
+    return false;
+  }
 };
 
 const iosRead = async (H: HK, since: Date, until: Date): Promise<Reading[]> => {
-  const opts = { startDate: since.toISOString(), endDate: until.toISOString(), ascending: true, limit: 10000 };
-  const from = (s: HKSample) => s.sourceName || 'Apple Health';
+  const filter = { date: { startDate: since, endDate: until } };
+  const safe = <T,>(p: Promise<readonly T[]>) => p.catch(() => [] as readonly T[]);
   const [bp, glucose, spo2, hr] = await Promise.all([
-    hkCall(H.getBloodPressureSamples as never, opts),
-    hkCall(H.getBloodGlucoseSamples as never, { ...opts, unit: 'mgPerdL' }),
-    hkCall(H.getOxygenSaturationSamples as never, opts),
-    hkCall(H.getHeartRateSamples as never, opts),
+    safe(H.queryCorrelationSamples(HK_BP, { filter, limit: 0, ascending: true })),
+    safe(H.queryQuantitySamples(HK_GLU, { filter, limit: 0, ascending: true, unit: 'mg/dL' })),
+    safe(H.queryQuantitySamples(HK_SPO2, { filter, limit: 0, ascending: true, unit: '%' })),
+    safe(H.queryQuantitySamples(HK_HR, { filter, limit: 0, ascending: true, unit: 'count/min' })),
   ]);
+  const from = (x: { sourceRevision?: { source?: { name?: string } } }) => x.sourceRevision?.source?.name || 'Apple Health';
+  const bundle = (x: { sourceRevision?: { source?: { bundleIdentifier?: string } } }) => x.sourceRevision?.source?.bundleIdentifier;
+  const at = (d: Date | string) => new Date(d).toISOString();
   const out: Reading[] = [];
-  for (const s of bp) {
-    if (s.id && s.bloodPressureSystolicValue && s.bloodPressureDiastolicValue) {
-      out.push({ kind: 'bp', at: s.startDate, id: s.id, from: from(s), systolic: s.bloodPressureSystolicValue, diastolic: s.bloodPressureDiastolicValue });
-    }
+  for (const c of bp) {
+    const part = (t: string) => c.objects.find((o) => 'quantityType' in o && o.quantityType === t) as { quantity: number } | undefined;
+    const sys = part(HK_SYS)?.quantity, dia = part(HK_DIA)?.quantity;
+    if (c.uuid && sys && dia) out.push({ kind: 'bp', at: at(c.startDate), id: c.uuid, from: from(c), systolic: Math.round(sys), diastolic: Math.round(dia) });
   }
-  for (const s of glucose) {
-    if (s.id && s.value) out.push({ kind: 'glucose', at: s.startDate, id: s.id, from: from(s), value: s.value, unit: 'mg/dL', cgm: isCgmSource(s.sourceId) || isCgmSource(s.sourceName) });
+  for (const g of glucose) {
+    if (g.uuid && g.quantity) out.push({ kind: 'glucose', at: at(g.startDate), id: g.uuid, from: from(g), value: g.quantity, unit: 'mg/dL', cgm: isCgmSource(bundle(g)) || isCgmSource(from(g)) });
   }
-  for (const s of spo2) if (s.id && s.value) out.push({ kind: 'spo2', at: s.startDate, id: s.id, from: from(s), value: s.value });
-  out.push(...lastPerHour(hr.filter((s) => s.id && s.value).map((s) => ({ kind: 'heart_rate' as const, at: s.startDate, id: s.id as string, from: from(s), value: s.value }))));
+  // HealthKit gives oxygen as a fraction (0.97) in '%' too on some phones; the server turns a fraction into 97.
+  for (const o of spo2) if (o.uuid && o.quantity) out.push({ kind: 'spo2', at: at(o.startDate), id: o.uuid, from: from(o), value: o.quantity });
+  out.push(...lastPerHour(hr.filter((h) => h.uuid && h.quantity).map((h) => ({ kind: 'heart_rate' as const, at: at(h.startDate), id: h.uuid, from: from(h), value: Math.round(h.quantity) }))));
   return out;
 };
 

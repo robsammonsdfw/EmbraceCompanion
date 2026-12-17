@@ -143,8 +143,9 @@ never hand-edit `ios/` or `android/`.
 - **Read only.** Nothing is ever written to Apple Health or Health Connect. Heart rate: the last reading of each hour only.
 - **CGM never.** Glucose from a continuous monitor (Dexcom, Libre, Medtronic, Eversense…, matched by the source app's
   bundle id or package) is sent with `cgm: true` and the server skips it. CGM only through an approved partner.
-- **Libraries.** iPhone `react-native-health` 1.19.0 (old-architecture bridge, `NativeModules.AppleHealthKit`; runs through
-  React Native's interop layer). Android `react-native-health-connect` 5.2.0 (6.0.0 needs React Native 0.89). Health
+- **Libraries.** iPhone `@kingstinct/react-native-healthkit` 16.2.0 on `react-native-nitro-modules` 0.37.2 (the SDK 58
+  version). Not `react-native-health`: it uses the old bridge, and the iPhone build failed on React Native 0.88
+  (Dec 17). Android `react-native-health-connect` 5.2.0 (6.0.0 needs React Native 0.89). Health
   Connect needs `minSdkVersion` 26 (`expo-build-properties`) and the four `android.permission.health.READ_*` permissions.
 - **The build.** Native: part of the 1.3.0 build (with phone notifications). In older builds the screen says "update".
   iPhone: the HealthKit capability is added to the App ID automatically by `eas build`. Google Play: Health Connect read
