@@ -135,6 +135,22 @@ never hand-edit `ios/` or `android/`.
 - **No new build.** `expo-sensors` is already in the build, so it arrives as an update.
 - **The server holds pushes** for a Road Life driver who isn't parked (EmbraceMacro `neighborhoodNc6.pushHold`).
 
+## Health data: Apple Health / Health Connect (U8, Dec 17 2026)
+- **What it is.** Settings › Health data, or `https://go.embracehealth.ai/health-data` (`src/app/health-data.tsx`). The member
+  turns it on; the phone asks; then on each open (at most every 6 hours) and on "Sync now", `src/shell/healthStore.ts`
+  reads blood pressure, glucose, blood oxygen and heart rate since the last sync (first time: 30 days) and sends them to
+  `POST /trackers/device-readings`. They land in Symptoms & Trackers as "device reported" with the source app.
+- **Read only.** Nothing is ever written to Apple Health or Health Connect. Heart rate: the last reading of each hour only.
+- **CGM never.** Glucose from a continuous monitor (Dexcom, Libre, Medtronic, Eversense…, matched by the source app's
+  bundle id or package) is sent with `cgm: true` and the server skips it. CGM only through an approved partner.
+- **Libraries.** iPhone `react-native-health` 1.19.0 (old-architecture bridge, `NativeModules.AppleHealthKit`; runs through
+  React Native's interop layer). Android `react-native-health-connect` 5.2.0 (6.0.0 needs React Native 0.89). Health
+  Connect needs `minSdkVersion` 26 (`expo-build-properties`) and the four `android.permission.health.READ_*` permissions.
+- **The build.** Native: part of the 1.3.0 build (with phone notifications). In older builds the screen says "update".
+  iPhone: the HealthKit capability is added to the App ID automatically by `eas build`. Google Play: Health Connect read
+  permissions need the Health apps declaration in Play Console before release.
+- **Not verified here.** Never run on a phone. The first build on Expo's servers is the test.
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.

@@ -26,6 +26,13 @@ const READ_PHOTOS_TEXT =
 // Advanced MSK Health (Sency, src/modules/msk). Release builds are shrunk (R8),
 // and Sency's SDK and its React Native bridge read their own classes by name,
 // so both are kept as they are.
+// Health data (src/shell/healthStore.ts, U8): read only. Nothing is written to Apple Health or Health Connect.
+const HEALTH_READ_TEXT =
+  'If you turn on Health data in Settings, the Companion reads your blood pressure, glucose, blood oxygen and heart rate and saves them to your EmbraceHealthAI Symptoms & Trackers.';
+const HEALTH_WRITE_TEXT = 'The Companion does not save anything to Apple Health.';
+const HEALTH_CONNECT_READ = ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'OXYGEN_SATURATION', 'HEART_RATE'].map(
+  (t) => `android.permission.health.READ_${t}`,
+);
 const SENCY_MAVEN_REPO = 'https://artifacts.sency.ai/artifactory/release/';
 const SENCY_PROGUARD_RULES = [
   '# Sency (Advanced MSK Health): the SDK and its React Native bridge.',
@@ -70,7 +77,8 @@ const config = {
     },
     // Steps on walks (Android 10+); the camera for the pulse check, the HRV
     // check, Runcam and Advanced MSK Health.
-    permissions: ['android.permission.ACTIVITY_RECOGNITION', 'android.permission.CAMERA'],
+    // Health data (U8): read-only Health Connect permissions, asked only when the member turns it on.
+    permissions: ['android.permission.ACTIVITY_RECOGNITION', 'android.permission.CAMERA', ...HEALTH_CONNECT_READ],
     // Runcam only saves to the gallery. Nothing in the app may read it, so the
     // read permissions the photo library package would add are taken out.
     blockedPermissions: [
@@ -144,8 +152,13 @@ const config = {
     //   iPhone:  where CocoaPods finds the SDK, and how it links (the plugin's header).
     [
       'expo-build-properties',
-      { android: { extraMavenRepos: [SENCY_MAVEN_REPO], extraProguardRules: SENCY_PROGUARD_RULES } },
+      // minSdkVersion 26 (Android 8): Health Connect needs it (U8).
+      { android: { minSdkVersion: 26, extraMavenRepos: [SENCY_MAVEN_REPO], extraProguardRules: SENCY_PROGUARD_RULES } },
     ],
+    // Health data (U8, src/shell/healthStore.ts). iPhone: the HealthKit capability and its texts.
+    // Android: what Health Connect needs to show the Companion's privacy note.
+    ['react-native-health', { healthSharePermission: HEALTH_READ_TEXT, healthUpdatePermission: HEALTH_WRITE_TEXT, isClinicalDataEnabled: false }],
+    'react-native-health-connect',
     './plugins/withSencyPods',
     // Runcam: save a photo or clip to Photos. Save-only (see READ_PHOTOS_TEXT).
     [

@@ -12,6 +12,7 @@ import { TEST_BUILD } from '@/shell/build';
 import { MAIN_APP_URL, RUN_APP_URL } from '@/shell/config';
 import { font, setThemeMode, themed, useTheme, useThemeMode, type ThemeMode } from '@/shell/theme';
 import { Body, Button, Card, Label, ListRow, Screen, Segmented } from '@/shell/ui';
+import { healthStoreName } from '@/shell/healthStore';
 import { pushState, turnOnPush, type PushState } from '@/shell/push';
 
 type Status = 'Allowed' | 'Not allowed' | 'Not asked yet';
@@ -94,6 +95,13 @@ export default function Settings() {
         )}
       </Card>
       {blocked && <Button kind="secondary" icon="settings-outline" title="Fix in Settings" onPress={() => Linking.openSettings()} />}
+
+      <Label>Health data</Label>
+      <Card style={{ paddingVertical: 4 }}>
+        <ListRow icon="heart-circle-outline" tint={t.rose} title={`Read from ${healthStoreName}`}
+          sub="Blood pressure, glucose, blood oxygen and heart rate into Symptoms & Trackers"
+          onPress={() => router.push('/health-data')} last />
+      </Card>
 
       <Label>Apps</Label>
       <Card style={{ paddingVertical: 4 }}>

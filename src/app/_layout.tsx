@@ -19,7 +19,7 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, View } from 'react-native';
 
 import { loadSession, useSession } from '@/shell/auth';
 import { useLinkSignIn } from '@/shell/linkSignIn';
@@ -31,6 +31,7 @@ import { useAppOpen } from '@/shell/tracking';
 import { useTheme } from '@/shell/theme';
 import { Ionicons } from '@/shell/ui';
 import { processUploads, startUploads } from '@/shell/uploads';
+import { autoSyncHealth } from '@/shell/healthStore';
 import { refreshPush, startPush } from '@/shell/push';
 
 // A tool opened from a link still has Home behind it, so Back works.
@@ -69,6 +70,15 @@ export default function RootLayout() {
   // A phone that already allowed notifications registers for whoever signs in.
   const sessionToken = session ? session.token : null;
   useEffect(() => { if (sessionToken) void refreshPush(sessionToken); }, [sessionToken]);
+
+  // Phone health readings (U8): if the member turned them on, send what's new (at most every 6 hours).
+  const memberId = session ? session.member.id : null;
+  useEffect(() => {
+    if (!memberId) return;
+    void autoSyncHealth(memberId);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void autoSyncHealth(memberId); });
+    return () => sub.remove();
+  }, [memberId]);
 
   useEffect(() => { if (fontsLoaded || fontError) void SplashScreen.hideAsync().catch(() => undefined); }, [fontsLoaded, fontError]);
 
@@ -114,6 +124,7 @@ export default function RootLayout() {
         <Stack.Screen name="snoring/pick" options={{ title: 'Choose' }} />
         <Stack.Screen name="snoring/article" options={{ title: 'Learn' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="health-data" options={{ title: 'Health data' }} />
         <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
         <Stack.Screen name="proof/runcam" options={{ title: 'Runcam proof' }} />
         <Stack.Screen name="+not-found" options={{ headerShown: false }} />
