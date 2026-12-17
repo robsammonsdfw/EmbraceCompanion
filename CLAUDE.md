@@ -117,6 +117,16 @@ never hand-edit `ios/` or `android/`.
 - **No buttons yet.** The run and MSK modules have none. A module that adds one uses this helper (ask Rob first: it's
   a shell service).
 
+## Phone notifications (Dec 17 2026, with Neighborhood NC3)
+- **`src/shell/push.ts`.** The member turns them on in Settings › Notifications; the phone asks, then the Expo push
+  token goes to `POST /companion/devices`. On sign-in a phone that already allowed them registers again; sign-out drops
+  it. Tapping one opens `data.open` (a path on the main app only).
+- **The server decides the words** (EmbraceMacro `services/pushService.mjs`). Health types only ever say "You have a
+  new update in EmbraceHealthAI". Which types reach the phone: the main app's Notifications page (Phone switches).
+- **The build.** `expo-notifications` is native: version 1.3.0 needs a new build. In older builds `push.ts` does
+  nothing. iPhone: answer yes when `eas build` offers to set up push notifications. Android: needs
+  `google-services.json` at the project root and the Firebase key on expo.dev; until then Android builds without push.
+
 ## Rules
 - Commit and push straight to `main`.
 - `npm run typecheck` must pass before every push. It enforces zero unused declarations.

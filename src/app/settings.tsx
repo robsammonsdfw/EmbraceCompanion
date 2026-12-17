@@ -12,6 +12,7 @@ import { TEST_BUILD } from '@/shell/build';
 import { MAIN_APP_URL, RUN_APP_URL } from '@/shell/config';
 import { font, setThemeMode, themed, useTheme, useThemeMode, type ThemeMode } from '@/shell/theme';
 import { Body, Button, Card, Label, ListRow, Screen, Segmented } from '@/shell/ui';
+import { pushState, turnOnPush, type PushState } from '@/shell/push';
 
 type Status = 'Allowed' | 'Not allowed' | 'Not asked yet';
 const describe = (p: { granted: boolean; status: string }): Status =>
@@ -40,10 +41,12 @@ export default function Settings() {
   const session = useSession();
   const [location, setLocation] = useState<Status | null>(null);
   const [motion, setMotion] = useState<Status | null>(null);
+  const [push, setPush] = useState<PushState | null>(null);
 
   const refresh = useCallback(async () => {
     setLocation(describe(await Location.getForegroundPermissionsAsync()));
     setMotion(describe(await Pedometer.getPermissionsAsync()));
+    setPush(await pushState());
   }, []);
 
   useEffect(() => {
@@ -82,7 +85,13 @@ export default function Settings() {
       <Label>Permissions</Label>
       <Card style={{ paddingVertical: 4 }}>
         <ListRow icon="navigate-outline" title="Location" sub="Tracks your route during activities" value={location ?? '…'} onPress={fixHint(location)} />
-        <ListRow icon="footsteps-outline" tint={t.sky} title="Motion" sub="Counts your steps on walks" value={motion ?? '…'} onPress={fixHint(motion)} last />
+        <ListRow icon="footsteps-outline" tint={t.sky} title="Motion" sub="Counts your steps on walks" value={motion ?? '…'} onPress={fixHint(motion)} last={push === 'unavailable'} />
+        {push !== 'unavailable' && (
+          <ListRow icon="notifications-outline" tint={t.orange} title="Notifications"
+            sub="Alerts from EmbraceHealthAI and iStride on this phone. Choose which ones in EmbraceHealthAI › Notifications."
+            value={push === 'on' ? 'On' : push === 'denied' ? 'Not allowed' : push === 'off' ? 'Turn on' : '…'}
+            onPress={push === 'denied' ? () => void Linking.openSettings() : push === 'off' && session ? () => { void turnOnPush(session.token).then(setPush); } : undefined} last />
+        )}
       </Card>
       {blocked && <Button kind="secondary" icon="settings-outline" title="Fix in Settings" onPress={() => Linking.openSettings()} />}
 

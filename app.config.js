@@ -4,7 +4,13 @@
 // ios/ and android/ are generated from this file at build time (Continuous
 // Native Generation). Never create or edit them by hand.
 
+const fs = require('fs');
+const path = require('path');
+
 const BUNDLE_ID = 'ai.embracehealth.companion';
+// Android phone notifications need Firebase's google-services.json at the project root (see
+// docs/NEIGHBORHOOD_NC3.md in EmbraceMacro). Until it's added, Android builds work as before without push.
+const GOOGLE_SERVICES = fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : undefined;
 const LINK_HOST = 'go.embracehealth.ai';
 const MIC_TEXT =
   'The Companion uses the microphone for two things you start yourself: listening to your music for a few seconds to find its beat, and the Snoring Tracker, which listens through the night while your phone is locked. Sound is analysed on your phone; only the numbers are saved, and clips are kept on your phone only if you turn them on.';
@@ -32,7 +38,7 @@ const config = {
   owner: 'rsammons',
   name: 'EmbraceHealthAI Companion',
   slug: 'embracehealthai-companion',
-  version: '1.2.0',
+  version: '1.3.0',
   orientation: 'portrait',
   // A phone app only. Without this line Expo counts the web as a platform too,
   // and `eas update` (which publishes for every platform) stops with "you're
@@ -55,6 +61,7 @@ const config = {
   },
   android: {
     package: BUNDLE_ID,
+    ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',
@@ -110,6 +117,8 @@ const config = {
       },
     ],
     'expo-sqlite',
+    // Phone notifications (src/shell/push.ts): Flash alerts, booking updates and the bell's other alerts.
+    ['expo-notifications', { color: '#0F172A', icon: './assets/images/notification-icon.png' }],
     ['expo-secure-store', { faceIDPermission: false }],
     // Spoken cues keep playing with the screen locked (adds the audio background mode on iPhone).
     // The microphone text must be set here too: microphonePermission: false

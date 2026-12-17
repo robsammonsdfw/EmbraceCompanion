@@ -31,6 +31,7 @@ import { useAppOpen } from '@/shell/tracking';
 import { useTheme } from '@/shell/theme';
 import { Ionicons } from '@/shell/ui';
 import { processUploads, startUploads } from '@/shell/uploads';
+import { refreshPush, startPush } from '@/shell/push';
 
 // A tool opened from a link still has Home behind it, so Back works.
 export const unstable_settings = { initialRouteName: 'index' };
@@ -59,8 +60,15 @@ export default function RootLayout() {
 
   useEffect(() => {
     void loadSession();
-    return startUploads();
+    const stopUploads = startUploads();
+    // Phone notifications: show them while open, open the right page when tapped (push.ts).
+    const stopPush = startPush();
+    return () => { stopUploads(); stopPush(); };
   }, []);
+
+  // A phone that already allowed notifications registers for whoever signs in.
+  const sessionToken = session ? session.token : null;
+  useEffect(() => { if (sessionToken) void refreshPush(sessionToken); }, [sessionToken]);
 
   useEffect(() => { if (fontsLoaded || fontError) void SplashScreen.hideAsync().catch(() => undefined); }, [fontsLoaded, fontError]);
 

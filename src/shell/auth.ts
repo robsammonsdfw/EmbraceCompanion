@@ -102,6 +102,8 @@ export const exchangeCode = async (code: string) => {
 /** Signs out here, and ends the session on the server unless it already ended. */
 export const signOut = async (opts: { alreadyEnded?: boolean } = {}) => {
   const token = session?.token;
+  // Phone notifications for this member stop on this phone (push.ts).
+  if (token && !opts.alreadyEnded) await (await import('./push')).forgetPush(token).catch(() => undefined);
   await save(null);
   if (token && !opts.alreadyEnded) await endOnServer(token);
 };
