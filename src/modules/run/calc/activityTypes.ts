@@ -17,7 +17,7 @@ export const RUN_MODES: RunMode[] = [
 ];
 /** Go Exercise tiles, in order. */
 export const EXERCISE_MODES: RunMode[] = [
-  RunMode.HIIT, RunMode.CYCLING, RunMode.WALKING, RunMode.HEART_WALK,
+  RunMode.HIIT, RunMode.CYCLING, RunMode.WALKING, RunMode.HIKING, RunMode.HEART_WALK,
 ];
 
 /** Which live dashboard and which calorie model an activity uses. */
@@ -27,7 +27,9 @@ export const kindOfMode = (mode: string | null | undefined): ActivityKind => {
   if (m === 'hiit') return 'hiit';
   if (m === 'cycling' || m === 'ride' || m === 'bike') return 'ride';
   if (m === 'heart_walk') return 'heartwalk';
-  if (m === 'walking' || m === 'walk') return 'walk';
+  // A hike uses the walking dashboard and calories (they count the grade);
+  // it is saved as HIKING and counts as the hike sport.
+  if (m === 'walking' || m === 'walk' || m === 'hiking' || m === 'hike') return 'walk';
   return 'run';
 };
 
@@ -62,6 +64,7 @@ export const modeTitle = (mode: RunMode): string => {
     case RunMode.CYCLING: return 'Cycling';
     case RunMode.WALKING: return 'Walking';
     case RunMode.HEART_WALK: return 'Heart Walk';
+    case RunMode.HIKING: return 'Hiking';
     default: return mode.charAt(0) + mode.slice(1).toLowerCase();
   }
 };

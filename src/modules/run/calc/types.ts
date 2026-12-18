@@ -55,6 +55,7 @@ export enum RunMode {
   CYCLING = 'CYCLING',
   WALKING = 'WALKING',
   HEART_WALK = 'HEART_WALK',
+  HIKING = 'HIKING',
 }
 
 export type Unit = 'imperial' | 'metric';

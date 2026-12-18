@@ -560,6 +560,7 @@ export const CasualDash: React.FC<DashProps> = ({ e, setup }) => {
 export const RideWalkDash: React.FC<DashProps> = ({ e, setup, line, steps, cadence, now }) => {
   const u = e.cfg.unit;
   const ride = e.kind === 'ride';
+  const hike = e.cfg.mode === RunMode.HIKING;
   const accent = ride ? ink.green : ink.sky;
   const f = finish(e);
   // Speeds are smoothed from zero, so early on the top can lag the average; it's never really below it.
@@ -590,7 +591,7 @@ export const RideWalkDash: React.FC<DashProps> = ({ e, setup, line, steps, caden
       <OffRoute e={e} />
       <Help id="exercise.live.tiles">
       <Row>
-        {ride
+        {ride || hike
           ? <Tile label="Grade" accent={accent} value={`${Math.round(e.currentGradient)}%`} />
           : <Tile label="Avg pace" accent={accent} value={avgSpeed(e) > 0.1 ? calculatePace(avgSpeed(e), u, paceMax(e)) : '-:--'} sub={`/${distUnit(u)}`} />}
         <Tile label="Climb" accent={accent} value={climb(e)} sub={u === 'imperial' ? 'ft' : 'm'} />

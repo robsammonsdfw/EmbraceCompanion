@@ -46,6 +46,7 @@ const SUBTITLE: Record<RunMode, string> = {
   [RunMode.CYCLING]: 'Speed, Climbing & Ride Burn',
   [RunMode.WALKING]: 'Steps, Pace & Distance',
   [RunMode.HEART_WALK]: 'Pulse & Zone 2 Training',
+  [RunMode.HIKING]: 'Climb, Grade & Trail Distance',
 };
 /** Each mode's icon on the tiles. */
 const ICON: Record<RunMode, IconName> = {
@@ -58,6 +59,7 @@ const ICON: Record<RunMode, IconName> = {
   [RunMode.CYCLING]: 'bicycle',
   [RunMode.WALKING]: 'footsteps',
   [RunMode.HEART_WALK]: 'heart',
+  [RunMode.HIKING]: 'trending-up',
 };
 const ALL_MODES: RunMode[] = [...RUN_MODES, ...EXERCISE_MODES.filter((m) => !RUN_MODES.includes(m))];
 
