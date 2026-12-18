@@ -1,46 +1,59 @@
-// Copied from iStride (TempoRun services/heartZones.ts, commit ea7c71d). The live numbers must match the
-// web dashboard, so keep this identical to that file: change it there first.
+// Copied from iStride (TempoRun services/heartZones.ts, harmonization Phase 2). Keep it identical to that file:
+// change it there first. The bounds come from the eco layer (eco.heart_zones), never worked out here.
 
 /**
- * Heart-rate zones as a share of maximum heart rate (the common five-zone
- * model used by Garmin, Polar and Fitbit):
- *   Z1 50–60%  Warm-up      Z2 60–70%  Fat burn / easy endurance
- *   Z3 70–80%  Aerobic      Z4 80–90%  Threshold      Z5 90–100%  Max
- * Max HR comes from the runner if they know it, otherwise from age with
- * Tanaka's formula (208 − 0.7 × age), which fits adults better than 220 − age.
+ * Heart-rate zones. The bounds are worked out in one place for every
+ * ecosystem app, the eco layer (eco.heart_zones): heart-rate reserve when
+ * resting heart rate is known, otherwise % of maximum heart rate, or the
+ * member's own choice. Max HR is the member's own, else 208 − 0.7 × age from
+ * the health questionnaire. This file only names the zones and reads a bpm
+ * against bounds it is given; it has no formula of its own.
  */
 
-export interface ZoneInfo { zone: number; name: string; short: string; color: string; lo: number; hi: number }
+export interface ZoneInfo { zone: number; name: string; short: string; color: string }
 
 export const ZONES: ZoneInfo[] = [
-  { zone: 1, name: 'Warm-up',   short: 'Easy',      color: '#60a5fa', lo: 0.50, hi: 0.60 },
-  { zone: 2, name: 'Fat burn',  short: 'Endurance', color: '#22c55e', lo: 0.60, hi: 0.70 },
-  { zone: 3, name: 'Aerobic',   short: 'Cardio',    color: '#eab308', lo: 0.70, hi: 0.80 },
-  { zone: 4, name: 'Threshold', short: 'Hard',      color: '#f97316', lo: 0.80, hi: 0.90 },
-  { zone: 5, name: 'Maximum',   short: 'Max',       color: '#ef4444', lo: 0.90, hi: 1.00 },
+  { zone: 1, name: 'Warm-up',   short: 'Easy',      color: '#60a5fa' },
+  { zone: 2, name: 'Fat burn',  short: 'Endurance', color: '#22c55e' },
+  { zone: 3, name: 'Aerobic',   short: 'Cardio',    color: '#eab308' },
+  { zone: 4, name: 'Threshold', short: 'Hard',      color: '#f97316' },
+  { zone: 5, name: 'Maximum',   short: 'Max',       color: '#ef4444' },
 ];
 
-export const tanakaMax = (age: number) => Math.round(208 - 0.7 * age);
+/** Six whole bpm: the lower edge of zones 1–5, then the maximum. */
+export type ZoneBounds = number[];
 
-/** The max HR to use: the runner's own number, else from age, else null. */
-export const resolveMaxHr = (override: number | null | undefined, age: number | null | undefined): number | null => {
-  if (override && override >= 120 && override <= 230) return Math.round(override);
-  if (age && age > 0) return tanakaMax(age);
-  return null;
-};
+/** A member's zones, as the server gives them (GET /settings → zones). */
+export interface HeartZones {
+  method: 'reserve' | 'max_pct';
+  methodSetting: 'auto' | 'reserve' | 'max_pct';
+  maxHr: number | null;
+  maxFrom: 'member' | 'age' | null;
+  restingHr: number | null;
+  restingFrom: 'member' | 'watch' | null;
+  bounds: ZoneBounds | null;
+}
+
+export const validBounds = (b: unknown): b is ZoneBounds =>
+  Array.isArray(b) && b.length === 6 && b.every((x) => typeof x === 'number' && x > 0);
 
 /** 0 = below zone 1 (resting), 1–5 = zones. */
-export const zoneOf = (bpm: number, maxHr: number): number => {
-  const f = bpm / maxHr;
-  if (f < ZONES[0].lo) return 0;
-  for (let i = ZONES.length - 1; i >= 0; i--) if (f >= ZONES[i].lo) return ZONES[i].zone;
+export const zoneOf = (bpm: number, bounds: ZoneBounds): number => {
+  for (let z = 5; z >= 1; z--) if (bpm >= bounds[z - 1]) return z;
   return 0;
 };
 
-/** Whole-bpm range of a zone, e.g. zone 2 at max 180 → [108, 125]. */
-export const zoneRange = (zone: number, maxHr: number): [number, number] => {
-  const z = ZONES[zone - 1];
-  return [Math.round(z.lo * maxHr), Math.round(z.hi * maxHr) - 1];
+/** Whole-bpm range of a zone, e.g. zone 2 → [114, 132]; zone 5 runs to the max. */
+export const zoneRange = (zone: number, bounds: ZoneBounds): [number, number] =>
+  [bounds[zone - 1], zone === 5 ? bounds[5] : bounds[zone] - 1];
+
+/** How the zones were worked out, in a few words. */
+export const zoneBasis = (z: HeartZones | null): string | null => {
+  if (!z?.bounds) return null;
+  const max = z.maxFrom === 'member' ? `your max of ${z.maxHr}` : `a max of ${z.maxHr} from your age`;
+  return z.method === 'reserve'
+    ? `Heart-rate reserve: ${max} and ${z.restingFrom === 'member' ? 'your' : 'your watch’s'} resting ${z.restingHr}`
+    : `% of max heart rate: ${max}`;
 };
 
 /** Seconds spent below zone 1 and in zones 1–5, indexed 0–5. */

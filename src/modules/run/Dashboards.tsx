@@ -202,7 +202,7 @@ export const MapPanel: React.FC<{ e: RunEngine; line: LngLat[] }> = ({ e, line }
 const HrTile: React.FC<{ e: RunEngine; now: number; accent?: string }> = ({ e, now, accent = ink.rose }) => {
   const hr = liveHr(e, now);
   const fresh = hr?.fresh ? hr : null;
-  const zone = fresh && e.cfg.maxHr ? zoneOf(fresh.bpm, e.cfg.maxHr) : null;
+  const zone = fresh && e.cfg.zoneBounds ? zoneOf(fresh.bpm, e.cfg.zoneBounds) : null;
   return (
     <Tile label="Heart" accent={accent} value={fresh ? fresh.bpm : '--'}
       sub={fresh ? `${zone ? `Zone ${zone}` : 'resting'} · ${fresh.source === 'monitor' ? 'live' : `${fresh.age}s ago`}` : 'add below'}
@@ -612,11 +612,11 @@ export const RideWalkDash: React.FC<DashProps> = ({ e, setup, line, steps, caden
 export const HeartWalkDash: React.FC<DashProps> = ({ e, line, steps, now }) => {
   const u = e.cfg.unit;
   const tz = e.cfg.targetZone;
-  const maxHr = e.cfg.maxHr;
+  const bounds = e.cfg.zoneBounds;
   const hr = liveHr(e, now);
   const fresh = hr?.fresh ? hr : null;
-  const zone = fresh && maxHr ? zoneOf(fresh.bpm, maxHr) : null;
-  const status = !fresh || !maxHr ? null : zone === tz ? 'in' : (zone ?? 0) > tz ? 'high' : 'low';
+  const zone = fresh && bounds ? zoneOf(fresh.bpm, bounds) : null;
+  const status = !fresh || !bounds ? null : zone === tz ? 'in' : (zone ?? 0) > tz ? 'high' : 'low';
   const color = fresh ? (zone ? ZONES[zone - 1].color : ink.rose) : ink.faint;
   return (
     <>
@@ -643,10 +643,10 @@ export const HeartWalkDash: React.FC<DashProps> = ({ e, line, steps, now }) => {
             {status === 'in' ? `✓ In zone ${tz} — hold this pace`
               : status === 'high' ? 'Too hard — slow down'
               : status === 'low' ? `Below zone ${tz} — pick it up`
-              : !maxHr ? 'Add your age or max HR in iStride for zones'
+              : !bounds ? 'Add your age or max HR in iStride for zones'
               : 'Connect a monitor or check your pulse to see your zone'}
           </Text>
-          {maxHr ? <Text style={[s.tileSub, { color: ink.dim }]}>Zone {tz} is {zoneRange(tz, maxHr).join('–')} bpm</Text> : null}
+          {bounds ? <Text style={[s.tileSub, { color: ink.dim }]}>Zone {tz} is {zoneRange(tz, bounds).join('–')} bpm</Text> : null}
         </View>
       </Panel>
       </Help>

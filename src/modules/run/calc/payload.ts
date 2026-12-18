@@ -53,7 +53,7 @@ export const buildRunPayload = (e: RunEngine, x: PayloadExtras) => {
     timezone: x.timezone,
     route_id: x.routeId,
     max_heart_rate: st.max || null,
-    hr_zone_seconds: st.n > 0 ? { max_hr: e.cfg.maxHr, seconds: st.zones.map((v) => Math.round(v)) } : null,
+    hr_zone_seconds: st.n > 0 ? { max_hr: e.cfg.maxHr, bounds: e.cfg.zoneBounds, seconds: st.zones.map((v) => Math.round(v)) } : null,
     workout_json: {
       kind,
       ...(kind === 'heartwalk' ? { target_zone: e.cfg.targetZone } : {}),

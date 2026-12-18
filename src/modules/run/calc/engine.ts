@@ -29,7 +29,7 @@ import {
   MPS_TO_KPH, MPS_TO_MPH, speakDuration,
 } from './constants';
 import { cyclingKcalPerSecond, walkingKcalPerSecond } from './exerciseCalories';
-import { emptyZoneSeconds, zoneOf, zoneRange, type ZoneSeconds } from './heartZones';
+import { emptyZoneSeconds, zoneOf, zoneRange, type ZoneBounds, type ZoneSeconds } from './heartZones';
 import { hiitCue, hiitPhaseAt, hiitPhases, type HiitPhase, type HiitPlan } from './hiit';
 import { RunMode, TrainingZone, type BodyProfile, type GeoPoint, type Interval, type Split, type Unit } from './types';
 
@@ -69,6 +69,8 @@ export interface EngineConfig {
   targetSpeed: number | null;
   body: BodyProfile;
   maxHr: number | null;
+  /** The member's zone bounds from the eco layer (z1–z5 lower edges, then max); null = no zones. */
+  zoneBounds: ZoneBounds | null;
   targetZone: number;
   hiitPlan: HiitPlan | null;
   plannedRoute: { lat: number; lng: number }[];
@@ -563,15 +565,15 @@ export class RunEngine {
     const useMonitor = fromMonitor && (!spFresh || mon!.at >= sp!.at);
     const hr = useMonitor ? mon!.bpm : spFresh ? sp!.bpm : 0;
     this.hrSource = useMonitor ? 'monitor' : spFresh ? sp!.source : null;
-    const mx = cfg.maxHr;
+    const zb = cfg.zoneBounds;
     if (useMonitor && hr > 0) {
       const st = this.hrStats;
       st.sum += hr * dt; st.n += dt; st.max = Math.max(st.max, hr);
-      if (mx) st.zones[zoneOf(hr, mx)] += dt;
+      if (zb) st.zones[zoneOf(hr, zb)] += dt;
     }
     // Heart walk: keep the walker in their target zone.
-    if (this.kind === 'heartwalk' && hr > 0 && mx) {
-      const z = zoneOf(hr, mx);
+    if (this.kind === 'heartwalk' && hr > 0 && zb) {
+      const z = zoneOf(hr, zb);
       const tz = cfg.targetZone;
       const dir: 0 | 1 | -1 = z > tz ? 1 : z < tz ? -1 : 0;
       const zc = this.zoneCoach;
@@ -584,7 +586,7 @@ export class RunEngine {
         const wait = dir > 0 ? 15000 : 60000;
         if (zc.outSince !== null && tickNow - zc.outSince >= wait && tickNow - zc.lastAlert > 45000) {
           zc.lastAlert = tickNow; zc.wasOut = true;
-          const [lo, hi] = zoneRange(tz, mx);
+          const [lo, hi] = zoneRange(tz, zb);
           this.say(`zone-out-${tickNow}`, tickNow, dir > 0
             ? `Heart rate ${hr}, zone ${z}. You're pushing too hard. Slow down to get back under ${hi + 1} for zone ${tz}.`
             : `Heart rate ${hr}, zone ${z}. Pick up the pace a little to get above ${lo} for zone ${tz}.`);

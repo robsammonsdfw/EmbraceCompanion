@@ -10,7 +10,7 @@ import { HttpError, istride } from '@/shell/api';
 import { kindOfMode } from './calc/activityTypes';
 import type { EngineConfig } from './calc/engine';
 import { HIIT_PRESETS, type HiitPlan } from './calc/hiit';
-import { resolveMaxHr } from './calc/heartZones';
+import { validBounds, type HeartZones } from './calc/heartZones';
 import { RunMode, type Unit } from './calc/types';
 
 export interface RunSetup {
@@ -26,6 +26,8 @@ export interface RunSetup {
   planned_route: [number, number][];
   body: { weight_kg: number; age: number | null; sex: 'male' | 'female' | null };
   max_hr: number | null;
+  /** The member's zones from the eco layer (iStride's setup sends them; Phase 2). */
+  hr_zones?: { bounds: number[]; method: 'reserve' | 'max_pct' | null } | null;
   target_zone: number | null;
   hiit: HiitPlan | null;
   hr_pre: { bpm: number; confidence: number; source: string; taken_at: number } | null;
@@ -80,8 +82,13 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const loadSetup = async (setupId: string): Promise<RunSetup | null> => {
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
-      const s = await istride<RunSetup>(`/runs/setup/${encodeURIComponent(setupId)}`);
-      return normalize(s);
+      const s = normalize(await istride<RunSetup>(`/runs/setup/${encodeURIComponent(setupId)}`));
+      // A setup from before Phase 2 carried only a max: take the member's zones now.
+      if (!validBounds(s.hr_zones?.bounds)) {
+        const z = (await istride<Settings>('/settings').catch(() => null))?.zones;
+        if (z && validBounds(z.bounds)) return { ...s, max_hr: z.maxHr, hr_zones: { bounds: z.bounds, method: z.method } };
+      }
+      return s;
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 0;
       if (status === 401) throw e;
@@ -102,9 +109,24 @@ const normalize = (s: RunSetup): RunSetup => ({
   gear_names: s.gear_names ?? { gear: null, ride_shoes: null, kit: null },
 });
 
+/** The member's units (shared by every ecosystem app), or null with no signal. */
+export const loadUnits = async (): Promise<Unit | null> =>
+  (await istride<{ units: Unit }>('/settings').catch(() => null))?.units ?? null;
+
+/** Change the member's units for every ecosystem app (from the version just read). Quiet on failure. */
+export const saveUnits = async (unit: Unit): Promise<void> => {
+  try {
+    const cur = await istride<{ units: Unit; versions: Record<string, number> }>('/settings');
+    if (cur.units === unit) return;
+    await istride('/settings', { method: 'PUT', body: { changes: [{ key: 'units', value: unit, version: cur.versions.units ?? 0 }] } });
+  } catch { /* the phone keeps its copy; next time it reads the account's */ }
+};
+
 type BodyBasis = { weightKg: number | null; age: number | null; sex: 'male' | 'female' | null };
 type Fuel = { available_kcal: number | null; fasted: { glycogen_kcal: number; fat_share: number; fat_kg: number } | null };
 type Health = { pauseWeightLoss?: boolean };
+/** GET /settings: the member's shared settings (eco layer); only what this module reads. */
+type Settings = { units: Unit; zones: HeartZones | null };
 type Hydration = { available: boolean; drunkMl?: number; goalMl?: number; goalMode?: 'auto' | 'manual'; unit?: 'oz' | 'ml' };
 
 /** This phone's date, YYYY-MM-DD: the Hydration page counts the member's own day. */
@@ -121,12 +143,14 @@ const localDay = () => {
  */
 export const defaultSetup = async (mode: RunMode, unit: Unit): Promise<RunSetup> => {
   const quiet = <T,>(p: Promise<T>) => p.catch(() => null);
-  const [body, fuel, health, water] = await Promise.all([
+  const [body, fuel, health, water, settings] = await Promise.all([
     quiet(istride<BodyBasis>('/body-basis')),
     quiet(istride<Fuel>('/fuel/available')),
     quiet(istride<Health>('/health/today')),
     quiet(istride<Hydration>(`/hydration/today?day=${localDay()}`)),
+    quiet(istride<Settings>('/settings')),
   ]);
+  const zones = settings?.zones && validBounds(settings.zones.bounds) ? settings.zones : null;
   const age = body?.age && body.age > 0 ? body.age : null;
   const kind = kindOfMode(mode);
   return {
@@ -139,7 +163,8 @@ export const defaultSetup = async (mode: RunMode, unit: Unit): Promise<RunSetup>
     route_id: null,
     planned_route: [],
     body: { weight_kg: body?.weightKg ?? 0, age, sex: body?.sex ?? null },
-    max_hr: resolveMaxHr(null, age),
+    max_hr: zones?.maxHr ?? null,
+    hr_zones: zones ? { bounds: zones.bounds!, method: zones.method } : null,
     target_zone: kind === 'heartwalk' ? 2 : null,
     hiit: kind === 'hiit' ? HIIT_PRESETS[1] : null,
     hr_pre: null,
@@ -164,6 +189,7 @@ export const engineConfig = (s: RunSetup, startedAt: number): EngineConfig => ({
   targetSpeed: s.target_speed_mps || null,
   body: { weight: s.body.weight_kg || 0, age: s.body.age, gender: s.body.sex },
   maxHr: s.max_hr,
+  zoneBounds: validBounds(s.hr_zones?.bounds) ? s.hr_zones!.bounds : null,
   targetZone: s.target_zone ?? 2,
   hiitPlan: kindOfMode(s.mode) === 'hiit' ? (s.hiit ?? HIIT_PRESETS[1]) : null,
   plannedRoute: s.planned_route.map(([lat, lng]) => ({ lat, lng })),

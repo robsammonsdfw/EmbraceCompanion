@@ -32,7 +32,7 @@ import { Help, HelperLayer, HelperPill, useHelperScreen } from './helper/ui';
 import { GearChooser } from './GearChooser';
 import { RecoveryCard } from './RecoveryCard';
 import { sendWaitingShots, useShots } from './runcam/shots';
-import { defaultSetup, loadSetup, type RunSetup } from './setup';
+import { defaultSetup, loadSetup, loadUnits, saveUnits, type RunSetup } from './setup';
 import { finishedActivities, forgetActivity, getPref, setPref, type Activity } from './store';
 
 /** What each mode is, as on iStride's tiles. */
@@ -141,6 +141,13 @@ export default function StartScreen() {
   const [loading, setLoading] = useState(!!setupId);
   const [mode, setMode] = useState<RunMode>(linkMode ?? RunMode.CASUAL);
   const [unit, setUnit] = useState<Unit>(() => (getPref('unit') === 'metric' ? 'metric' : 'imperial'));
+  // Units are the member's shared setting (every ecosystem app); this phone
+  // keeps a copy for when there's no signal.
+  useEffect(() => {
+    let live = true;
+    loadUnits().then((u) => { if (live && u) { setUnit(u); setPref('unit', u); } });
+    return () => { live = false; };
+  }, []);
   const [cuesOn, setCuesOn] = useState(() => getPref('cues') !== 'off');
   const [ask, setAsk] = useState<Ask>(null);
   const [busy, setBusy] = useState(false);
@@ -296,7 +303,7 @@ export default function StartScreen() {
                 <Body>Kilometers</Body>
                 <Body muted style={{ fontSize: 13 }}>Off shows miles.</Body>
               </View>
-              <Switch value={unit === 'metric'} onValueChange={(v) => { const u: Unit = v ? 'metric' : 'imperial'; setUnit(u); setPref('unit', u); }}
+              <Switch value={unit === 'metric'} onValueChange={(v) => { const u: Unit = v ? 'metric' : 'imperial'; setUnit(u); setPref('unit', u); void saveUnits(u); }}
                 trackColor={{ true: t.accent, false: t.sunken }} />
             </View>
             <Body muted style={{ fontSize: 13 }}>No route and no target, the same as starting on iStride with nothing chosen. To pick a route or a goal, start from iStride.</Body>
