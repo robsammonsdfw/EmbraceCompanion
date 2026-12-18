@@ -142,7 +142,7 @@ export const GUIDES: Guide[] = [
         body: 'Energy you have left: meals logged in EmbraceHealthAI plus your pre-run fuel check, less what you burn. All estimates.', placement: 'banner' },
       { id: 'gel', kind: 'tap', anchor: 'runs.live.gel', title: 'Now tap + GEL', body: 'Each tap adds one gel, about 100 kcal.', placement: 'banner' },
       { id: 'fluid', kind: 'info', anchor: 'runs.live.fluid', title: 'This is your fluid gauge', body: 'Estimated sweat lost so far, from your weight and effort.', placement: 'banner' },
-      { id: 'sip', kind: 'tap', anchor: 'runs.live.sip', title: 'Now tap + SIP', body: 'Tap it each time you drink; each tap logs about 150 mL.', placement: 'banner' },
+      { id: 'sip', kind: 'tap', anchor: 'runs.live.sip', title: 'Now tap + SIP', body: 'Tap it each time you drink. Each tap logs the amount chosen on the iStride setup screen (150 mL to start), and your sips show on the Hydration page in EmbraceHealthAI.', placement: 'banner' },
     ],
   },
   {

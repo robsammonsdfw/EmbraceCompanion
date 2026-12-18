@@ -48,6 +48,12 @@ export interface RunSetup {
   /** OpenRouteService key for Reroute. */
   routing_key?: string | null;
   pause_weight_loss: boolean;
+  /**
+   * Today's water from the main app's Hydration page when the activity was set
+   * up (drunk so far, the goal, the member's unit), so the Fluid gauge fills
+   * toward that goal; and the mL one "+ Sip" logs. Missing from older setups.
+   */
+  hydration?: { drunk_ml?: number; goal_ml?: number; goal_mode?: 'auto' | 'manual'; unit?: 'oz' | 'ml'; sip_ml?: number } | null;
 }
 
 export interface RouteWeatherSegment {
@@ -99,6 +105,13 @@ const normalize = (s: RunSetup): RunSetup => ({
 type BodyBasis = { weightKg: number | null; age: number | null; sex: 'male' | 'female' | null };
 type Fuel = { available_kcal: number | null; fasted: { glycogen_kcal: number; fat_share: number; fat_kg: number } | null };
 type Health = { pauseWeightLoss?: boolean };
+type Hydration = { available: boolean; drunkMl?: number; goalMl?: number; goalMode?: 'auto' | 'manual'; unit?: 'oz' | 'ml' };
+
+/** This phone's date, YYYY-MM-DD: the Hydration page counts the member's own day. */
+const localDay = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /**
  * Starting with nothing chosen: the same as tapping Start on the web's setup
@@ -108,10 +121,11 @@ type Health = { pauseWeightLoss?: boolean };
  */
 export const defaultSetup = async (mode: RunMode, unit: Unit): Promise<RunSetup> => {
   const quiet = <T,>(p: Promise<T>) => p.catch(() => null);
-  const [body, fuel, health] = await Promise.all([
+  const [body, fuel, health, water] = await Promise.all([
     quiet(istride<BodyBasis>('/body-basis')),
     quiet(istride<Fuel>('/fuel/available')),
     quiet(istride<Health>('/health/today')),
+    quiet(istride<Hydration>(`/hydration/today?day=${localDay()}`)),
   ]);
   const age = body?.age && body.age > 0 ? body.age : null;
   const kind = kindOfMode(mode);
@@ -134,6 +148,9 @@ export const defaultSetup = async (mode: RunMode, unit: Unit): Promise<RunSetup>
     gear_names: { gear: null, ride_shoes: null, kit: null },
     weather: null,
     pause_weight_loss: health?.pauseWeightLoss === true,
+    hydration: water?.available && water.goalMl
+      ? { drunk_ml: water.drunkMl ?? 0, goal_ml: water.goalMl, goal_mode: water.goalMode, unit: water.unit }
+      : null,
   };
 };
 

@@ -73,5 +73,10 @@ export const buildRunPayload = (e: RunEngine, x: PayloadExtras) => {
     },
     ...x.gear,
     weather: x.weather,
+    // For the main app's Hydration page: sips logged count as drinks on the
+    // activity's day, and the sweat estimate goes into that day's goal. No
+    // weight on file means no sweat estimate.
+    fluid_intake_ml: Math.max(0, Math.round(e.fluidIntakeMl || 0)),
+    fluid_lost_ml: e.cfg.body.weight > 0 ? Math.max(0, Math.round(e.fluidLostMl || 0)) : null,
   };
 };

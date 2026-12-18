@@ -338,7 +338,8 @@ const act = (ev: RunEvent & { steps?: number }) => {
 export const pause = () => { const l = live; if (l && !l.engine.isPaused) { hush(); act({ t: Date.now(), type: 'pause', steps: l.rawSteps }); markAlive(l.activity.clientRunId, Date.now(), activeSteps(l)); } };
 export const resume = () => { const l = live; if (l && l.engine.isPaused) act({ t: Date.now(), type: 'resume', steps: l.rawSteps }); };
 export const logGel = () => act({ t: Date.now(), type: 'gel' });
-export const logSip = () => act({ t: Date.now(), type: 'sip' });
+/** ml: one drink, as chosen on the setup screen (150 mL when not chosen). */
+export const logSip = (ml?: number) => act({ t: Date.now(), type: 'sip', ...(ml ? { ml } : {}) });
 export const enterHeartRate = (bpm: number, source: 'manual' | 'camera' = 'manual') => act({ t: Date.now(), type: 'hr', bpm, source });
 export const adjustTargetSpeed = (delta: number) => { if (live) act({ t: Date.now(), type: 'target_speed', mps: nextTargetSpeed(live.engine, delta) }); };
 export const adjustTargetDistance = (delta: number | null) => { if (live) act({ t: Date.now(), type: 'target_distance', m: nextTargetDistance(live.engine, delta) }); };

@@ -41,7 +41,8 @@ export type RunEvent =
   | { t: number; type: 'pause' }
   | { t: number; type: 'resume' }
   | { t: number; type: 'gel' }
-  | { t: number; type: 'sip' }
+  /** ml: the size chosen on the setup screen; older events have none (150 mL). */
+  | { t: number; type: 'sip'; ml?: number }
   /** A pulse check with the camera, or a number typed in: shown for 2 minutes. */
   | { t: number; type: 'hr'; bpm: number; source?: 'manual' | 'camera' }
   /** A reading from a connected heart-rate monitor. */
@@ -256,7 +257,7 @@ export class RunEngine {
         return;
       }
       case 'gel': this.caloriesConsumed += KCAL_PER_GEL; return;
-      case 'sip': this.fluidIntakeMl += ML_PER_SIP; return;
+      case 'sip': this.fluidIntakeMl += ev.ml && ev.ml >= 50 && ev.ml <= 1000 ? ev.ml : ML_PER_SIP; return;
       case 'hr':
         if (ev.bpm >= 30 && ev.bpm <= 240) this.spotHr = { bpm: Math.round(ev.bpm), at: t, source: ev.source ?? 'manual' };
         return;

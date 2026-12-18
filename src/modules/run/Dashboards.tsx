@@ -49,7 +49,7 @@ import {
   adjustHiitRounds, adjustTargetDistance, adjustTargetSpeed, applySong, dismissOffRoute, logGel, logSip, reroute, toggleHiit,
 } from './liveRun';
 import { closePanel, openPanel } from './panels';
-import { Big, DarkButton, distUnit, FuelGauge, HydrationGauge, ink, Nudge, Panel, Row, s, speedUnit, Tile } from './parts';
+import { Big, DarkButton, distUnit, FuelGauge, HydrationGauge, hydrationStart, ink, Nudge, Panel, Row, s, sipSize, speedUnit, Tile } from './parts';
 import { getPref, setPref } from './store';
 import type { RouteWeather, RunSetup } from './setup';
 
@@ -156,7 +156,8 @@ const Gauges: React.FC<{ e: RunEngine; setup: RunSetup }> = ({ e, setup }) => (
   <Row>
     <FuelGauge startCalories={setup.fuel.start_kcal} consumed={e.caloriesConsumed} burned={e.caloriesBurned} hasWeight={e.cfg.body.weight > 0}
       unit={e.cfg.unit} fasted={setup.fuel.fasted} onGel={logGel} />
-    <HydrationGauge lost={e.fluidLostMl} intake={e.fluidIntakeMl} hasWeight={e.cfg.body.weight > 0} onSip={logSip} />
+    <HydrationGauge lost={e.fluidLostMl} intake={e.fluidIntakeMl} hasWeight={e.cfg.body.weight > 0}
+      today={hydrationStart(setup)} sipMl={sipSize(setup)} onSip={() => logSip(sipSize(setup))} />
   </Row>
 );
 
