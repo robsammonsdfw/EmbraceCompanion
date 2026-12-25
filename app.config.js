@@ -154,12 +154,13 @@ const config = {
     [
       'expo-build-properties',
       // minSdkVersion 26 (Android 8): Health Connect needs it (U8).
-      // buildArchs: the two kinds of chip Android phones use. Leaving out x86 (computers' emulators) roughly
-      // halves the native compiling: with all four, the build ran 41 minutes of the free Expo plan's 45.
+      // buildArchs: Android phones (the two arm kinds) and emulators on Intel computers or in the cloud (x86_64), so
+      // the same build goes to testers and can be checked in Expo's browser simulator. Only old 32-bit x86 is left out.
+      // The first build ran 41 minutes before it stopped; the free Expo plan's limit is 45, paid plans' is 2 hours.
       {
         android: {
           minSdkVersion: 26,
-          buildArchs: ['armeabi-v7a', 'arm64-v8a'],
+          buildArchs: ['armeabi-v7a', 'arm64-v8a', 'x86_64'],
           extraMavenRepos: [SENCY_MAVEN_REPO],
           extraProguardRules: SENCY_PROGUARD_RULES,
         },
