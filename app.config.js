@@ -154,7 +154,16 @@ const config = {
     [
       'expo-build-properties',
       // minSdkVersion 26 (Android 8): Health Connect needs it (U8).
-      { android: { minSdkVersion: 26, extraMavenRepos: [SENCY_MAVEN_REPO], extraProguardRules: SENCY_PROGUARD_RULES } },
+      // buildArchs: the two kinds of chip Android phones use. Leaving out x86 (computers' emulators) roughly
+      // halves the native compiling: with all four, the build ran 41 minutes of the free Expo plan's 45.
+      {
+        android: {
+          minSdkVersion: 26,
+          buildArchs: ['armeabi-v7a', 'arm64-v8a'],
+          extraMavenRepos: [SENCY_MAVEN_REPO],
+          extraProguardRules: SENCY_PROGUARD_RULES,
+        },
+      },
     ],
     // Health data (U8, src/shell/healthStore.ts). iPhone: the HealthKit capability and its texts.
     // Android: what Health Connect needs to show the Companion's privacy note.
@@ -163,6 +172,8 @@ const config = {
     ['@kingstinct/react-native-healthkit', { NSHealthShareUsageDescription: HEALTH_READ_TEXT, NSHealthUpdateUsageDescription: HEALTH_WRITE_TEXT, background: false }],
     'react-native-health-connect',
     './plugins/withSencyPods',
+    // Android: a class Sency's SDK is missing, without which the release build stops.
+    './plugins/withSencyAndroid',
     // Runcam: save a photo or clip to Photos. Save-only (see READ_PHOTOS_TEXT).
     [
       'expo-media-library',
