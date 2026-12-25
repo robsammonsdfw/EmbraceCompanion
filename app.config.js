@@ -173,8 +173,6 @@ const config = {
     ['@kingstinct/react-native-healthkit', { NSHealthShareUsageDescription: HEALTH_READ_TEXT, NSHealthUpdateUsageDescription: HEALTH_WRITE_TEXT, background: false }],
     'react-native-health-connect',
     './plugins/withSencyPods',
-    // Android: a class Sency's SDK is missing, without which the release build stops.
-    './plugins/withSencyAndroid',
     // Runcam: save a photo or clip to Photos. Save-only (see READ_PHOTOS_TEXT).
     [
       'expo-media-library',

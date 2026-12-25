@@ -33,8 +33,8 @@ never hand-edit `ios/` or `android/`.
   app links to it from Body + Fitness › Form Checker › Advanced MSK Health.
 - **The SDK.** `@sency/react-native-smkit-ui`, pinned to an exact version. Only
   `src/modules/msk/sency.ts` imports it. The build settings it needs are in `app.config.js`
-  (`expo-build-properties`), `plugins/withSencyPods.js` (iPhone) and `plugins/withSencyAndroid.js`
-  (Android: a class the SDK is missing; remove it when upgrading to 2.4.5 or newer).
+  (`expo-build-properties`), `plugins/withSencyPods.js` (iPhone) and `scripts/patchSencyAndroid.js`
+  (Android: a class the SDK is missing, added after every install; remove it when upgrading to 2.4.5 or newer).
 - **The key.** EAS environment variable `EXPO_PUBLIC_SENCY_AUTH_KEY`, set for every environment
   (development, preview, production). Without it the screen says "Not set up yet".
 - **Older builds.** A build made before the SDK was added shows "Update the Companion app" on that
