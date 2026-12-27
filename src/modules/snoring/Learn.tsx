@@ -121,3 +121,29 @@ export function ArticleScreen() {
     </Screen>
   );
 }
+
+/**
+ * Tip of the day on the Record tab: one approved article a day, in turn.
+ * Shows nothing until the articles load, or if none are approved yet.
+ */
+export function TipOfTheDay() {
+  const s = useStyles();
+  const t = useTheme();
+  const { data } = useArticles();
+  const [day] = useState(() => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000));
+  const list = (data?.articles ?? []).filter((a) => a.reviewed);
+  if (!list.length) return null;
+  const a = list[day % list.length];
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Tip of the day: ${a.title}`} style={s.tip}
+      onPress={() => router.push({ pathname: '/snoring/article', params: { id: a.id } })}>
+      <Ionicons name="bulb-outline" size={22} color={t.accent} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.cat}>Tip of the day</Text>
+        <Text style={s.title}>{a.title}</Text>
+        <Text style={[s.p, { color: t.dim, fontSize: 14, lineHeight: 20 }]} numberOfLines={2}>{a.summary}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={t.faint} />
+    </Pressable>
+  );
+}

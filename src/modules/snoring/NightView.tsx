@@ -20,8 +20,9 @@ import { KEEP_DAYS, type ClipInfo } from './clips';
 import { breathingWord, loudnessWord } from './detector';
 import { deleteLocalNight, removeClip, updateNight, useNights, type LocalNight } from './nights';
 import { labelFor, useCustomOptions } from './options';
+import { BandStrip, DotChart, HourBars, Legend, NightAxis, RankBars, ScaleBar } from './charts';
 import { IndexRing, indexWord, summarize, Timeline } from './parts';
-import { indexOf, insights } from './trends';
+import { indexOf, insights, SNORE_RATE_STOPS, SNORE_RATE_WORDS, snoresPerHour } from './trends';
 
 export const DISCLAIMER = 'This estimates snoring sounds. It doesn’t detect sleep apnea and isn’t a medical test.';
 
@@ -120,6 +121,11 @@ type BodyData = {
   oxygen: { average: number | null; low: number | null };
   breathingRate: number | null;
   sleep: { timeInBedMin: number | null; asleepMin: number | null; score: number | null; stages: { awake: number | null; rem: number | null; light: number | null; deep: number | null; efficiencyPct: number | null } | null } | null;
+  /** Through the night, from the health record (minute from the start of the recording). Older servers leave these out. */
+  minutes?: number;
+  heartSeries?: { minute: number; value: number }[];
+  oxygenSeries?: { minute: number; value: number }[];
+  heartDip?: { pct: number; word: string } | null;
 };
 
 /** Heart rate, oxygen and sleep stages your watch synced to EmbraceHealthAI for this night. */
@@ -145,6 +151,10 @@ function BodyTab({ night }: { night: LocalNight }) {
   }
   const n = (x: number | null, unit = '') => (x === null ? '—' : `${Math.round(x)}${unit}`);
   const st = data.sleep?.stages;
+  const minutes = data.minutes ?? night.report.monitoredMin + night.report.gapMin;
+  const hr = data.heartSeries ?? [], ox = data.oxygenSeries ?? [];
+  const hrMin = hr.length ? Math.max(30, Math.floor(Math.min(...hr.map((p) => p.value)) / 10) * 10 - 10) : 40;
+  const hrMax = hr.length ? Math.ceil(Math.max(...hr.map((p) => p.value)) / 10) * 10 + 10 : 100;
   const total = st ? (st.awake ?? 0) + (st.rem ?? 0) + (st.light ?? 0) + (st.deep ?? 0) : 0;
   return (
     <>
@@ -156,8 +166,17 @@ function BodyTab({ night }: { night: LocalNight }) {
           <Stat label="Range" value={data.heart.low !== null && data.heart.high !== null ? `${Math.round(data.heart.low)}–${Math.round(data.heart.high)}` : '—'} />
           <Stat label="HRV" value={n(data.heart.hrvMs, ' ms')} />
         </View>
+        {hr.length >= 3 && (
+          <>
+            <DotChart points={hr} minutes={minutes} color={t.rose} min={hrMin} max={hrMax} label="Heart rate through the night" />
+            <NightAxis startedAt={night.report.startedAt} minutes={minutes} />
+          </>
+        )}
+        {data.heartDip && (
+          <Body muted>{`Night-time dip: ${data.heartDip.pct}% below your daytime average (${data.heartDip.word.toLowerCase()}). Most people dip about 10–20% asleep.`}</Body>
+        )}
       </Card>
-      {(data.oxygen.average !== null || data.oxygen.low !== null || data.breathingRate !== null) && (
+      {(data.oxygen.average !== null || data.oxygen.low !== null || data.breathingRate !== null || ox.length > 0) && (
         <Card>
           <Label>Oxygen and breathing</Label>
           <View style={s.row}>
@@ -165,6 +184,12 @@ function BodyTab({ night }: { night: LocalNight }) {
             <Stat label="Oxygen, lowest" value={n(data.oxygen.low, '%')} color={data.oxygen.low !== null && data.oxygen.low < 90 ? t.orange : undefined} />
             <Stat label="Breaths a minute" value={data.breathingRate === null ? '—' : String(Math.round(data.breathingRate * 10) / 10)} />
           </View>
+          {ox.length >= 3 && (
+            <>
+              <DotChart points={ox} minutes={minutes} color={t.sky} min={85} max={100} low={95} high={100} label="Blood oxygen through the night" />
+              <NightAxis startedAt={night.report.startedAt} minutes={minutes} />
+            </>
+          )}
           {data.oxygen.low !== null && data.oxygen.low < 90 && <Body muted>Your watch saw your oxygen dip below 90%. Watches can be off; if it happens often, mention it to a clinician.</Body>}
         </Card>
       )}
@@ -206,6 +231,11 @@ export function NightView({ night, onPrev, onNext }: { night: LocalNight; onPrev
   const index = indexOf(night);
   const band = r.timeline?.band ?? [];
   const word = breathingWord(r.breathing?.interruptions ?? 0, r.monitoredMin);
+  const perHour = snoresPerHour(night);
+  const series = r.breathing?.series;
+  const nightMin = r.monitoredMin + r.gapMin;
+  const ranked = insights(nights, (k, key) => labelFor(saved, k, key));
+  const bars = ranked.filter((x) => (x.kind === 'factor' || x.kind === 'remedy') && x.pct != null && x.key && x.label);
 
   const play = (c: ClipInfo) => { setClip(c); player.replace({ uri: c.file }); player.seekTo(0); player.play(); };
   const pick = (sec: number) => {
@@ -268,6 +298,14 @@ export function NightView({ night, onPrev, onNext }: { night: LocalNight; onPrev
             </View>
             <Body muted>{indexWord(index)}. The Snore Index weighs how long and how loudly you snored (0–100).</Body>
           </Card>
+          {perHour !== null && (
+            <Card>
+              <Label>Snores an hour</Label>
+              <Text style={s.big}>{Math.round(perHour)}</Text>
+              <ScaleBar value={perHour} stops={SNORE_RATE_STOPS} words={SNORE_RATE_WORDS} colors={[t.green, t.amber, t.orange, t.red]} max={200} />
+              <Body muted>Minimal under 15 an hour, light under 60, moderate under 150, heavy above.</Body>
+            </Card>
+          )}
           <Card>
             <View style={s.row}>
               <Stat label="Snores" value={String(r.eventCount)} />
@@ -334,7 +372,33 @@ export function NightView({ night, onPrev, onNext }: { night: LocalNight; onPrev
             <Body muted>{r.breathing?.rateBrpm == null ? 'We couldn’t hear a steady rhythm this night. Quiet breathing often doesn’t reach the microphone.'
               : r.breathing.rateBrpm >= 12 && r.breathing.rateBrpm <= 20 ? 'Typical for an adult asleep (about 12–20).'
                 : 'Outside the usual 12–20 for an adult asleep. One night on its own means little.'}</Body>
+            {series && series.rate.some((x) => x !== null) && (
+              <>
+                <DotChart points={series.rate.flatMap((v, i) => (v === null ? [] : [{ minute: i * 10 + 5, value: v }]))} minutes={nightMin}
+                  color={t.accent} min={6} max={30} low={12} high={20} label="Breathing rate through the night" />
+                <NightAxis startedAt={r.startedAt} minutes={nightMin} />
+                <Body muted>Each dot is 10 minutes. The shaded band is the usual 12–20.</Body>
+              </>
+            )}
           </Card>
+          {series && series.flow.length > 0 && (
+            <Card>
+              <Label>Breathing through the night</Label>
+              <BandStrip codes={series.flow} colors={{ 0: t.green, 1: t.amber, 2: t.orange }} label="Breathing each minute: normal, reduced or low" />
+              <NightAxis startedAt={r.startedAt} minutes={series.flow.length} />
+              <Legend items={[['Steady', t.green], ['Pause in the sound', t.amber], ['Interruption', t.orange], ['Not heard', t.sunken]]} />
+              <Body muted>Only breathing loud enough to hear counts. Quiet breathing shows as not heard, which is normal.</Body>
+            </Card>
+          )}
+          {series && series.disturb.length > 0 && (
+            <Card>
+              <Label>Interruptions each hour</Label>
+              <HourBars values={series.disturb} startedAt={r.startedAt} color={t.orange} label="Breathing interruptions in each hour" />
+              <Body muted>{series.disturb.every((x) => x === 0) ? 'None this night.'
+                : `${series.disturb.reduce((a, b) => a + b, 0)} in all, most around ${new Date(Date.parse(r.startedAt) + series.disturb.indexOf(Math.max(...series.disturb)) * 3600_000).toLocaleTimeString(undefined, { hour: 'numeric' })}.`}</Body>
+            </Card>
+          )}
+          {!series && <Body muted>Charts of your breathing through the night start with your next recording.</Body>}
           <Card>
             <Label>Breathing rhythm</Label>
             <Text style={s.big}>{word ?? '—'}</Text>
@@ -351,7 +415,11 @@ export function NightView({ night, onPrev, onNext }: { night: LocalNight; onPrev
       {sub === 'insights' && (
         <Card>
           <Title>What changes your snoring</Title>
-          {insights(nights, (k, key) => labelFor(saved, k, key)).map((x, i) => (
+          {bars.length > 0 && (
+            <RankBars items={bars.map((x) => ({ key: `${x.kind}-${x.key}`, label: x.label ?? '', pct: x.pct ?? 0,
+              sub: `${x.kind === 'remedy' ? 'Remedy' : 'Factor'} · ${x.nightsWith} nights with, ${x.nightsWithout} without` }))} />
+          )}
+          {ranked.filter((x) => !bars.includes(x)).map((x, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
               <Ionicons name={x.kind === 'remedy' ? 'medkit-outline' : x.kind === 'factor' ? 'list-outline' : 'bulb-outline'} size={20} color={t.accent} />
               <Body style={{ flex: 1 }}>{x.text}</Body>

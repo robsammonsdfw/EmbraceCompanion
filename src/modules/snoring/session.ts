@@ -23,9 +23,11 @@ import { restoreAudio } from '@/shell/speech';
 
 import { ClipKeeper } from './clips';
 import { nextAt, playBedtime, startAlarm, stopAlarm, stopBedtime, type SoundKey } from './sounds';
-import { SnoreDetector, type NightReport } from './detector';
+import { isStirring, SnoreDetector, type NightReport } from './detector';
 import { saveFinishedNight, type LocalNight } from './nights';
 
+export const SMART_WINDOW_MIN = 30;
+const STIR_CHECK_MS = 5_000;
 const SAMPLE_RATE = 16_000;
 const BUFFER = 1_600; // 100 ms
 
@@ -39,6 +41,10 @@ export type NightPlan = {
   sound: SoundKey;
   /** Wake-up time "07:30", or null for no alarm. */
   alarm: string | null;
+  /** Smart wake-up: ring at the first stirring in the SMART_WINDOW_MIN before the alarm (never later than it). */
+  smartWake: boolean;
+  /** Daily bedtime reminder "22:30" (a notification made on this phone), or null. */
+  bedtimeReminder: string | null;
   /** Tonight's factors and remedies (options.ts keys). */
   factors: string[];
   remedies: string[];
@@ -67,6 +73,7 @@ let clips: ClipKeeper | null = null;
 let clientNightId = '';
 let interruptSub: { remove: () => void } | null = null;
 let stopping = false;
+let lastStirCheck = 0;
 
 const newId = () => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -113,6 +120,11 @@ export const startNight = async (plan: NightPlan) => {
     if (st.phase === 'recording') {
       if (clips && clips.count !== st.clips) set({ ...st, clips: clips.count });
       if (st.alarmAt !== null && now >= st.alarmAt) void ringAlarm();
+      else if (st.alarmAt !== null && st.plan.smartWake && now >= st.alarmAt - SMART_WINDOW_MIN * 60_000 && now - lastStirCheck >= STIR_CHECK_MS) {
+        // Inside the window: wake at the first stirring (lighter sleep), not in the middle of deep sleep.
+        lastStirCheck = now;
+        if (isStirring(detector.sounds, detector.nowSec)) void ringAlarm();
+      }
       else if (st.stopAt !== null && now >= st.stopAt) void stopNight();
     }
   });

@@ -31,7 +31,7 @@
 //      referrals. It isn't a medical test and never names a condition.
 // ============================================================================
 
-export const DETECTOR_VERSION = 'acoustic-2';
+export const DETECTOR_VERSION = 'acoustic-3';
 
 const FRAME_SEC = 0.05;
 const FLOOR_WINDOW_SEC = 60;
@@ -63,6 +63,8 @@ export type Sound = {
   snoreLike: boolean;
 };
 
+export type BreathSeries = { rate: (number | null)[]; flow: number[]; disturb: number[] };
+
 export type HourRow = { hour: string; monitoredMin: number; snoreMin: number; events: number; avgDb: number | null };
 
 export type NightReport = {
@@ -83,7 +85,11 @@ export type NightReport = {
   noiseMin: number;
   /** One entry per minute of the night. band: -1 not heard, 0 quiet, 1 light, 2 loud, 3 very loud, 4 other noise. db: loudness above the room. */
   timeline: { band: number[]; db: number[] };
-  breathing: { rateBrpm: number | null; steadyPct: number | null; interruptions: number };
+  breathing: {
+    rateBrpm: number | null; steadyPct: number | null; interruptions: number;
+    /** Across the night (acoustic-3): rate per 10 minutes, a band per minute (-1 not heard, 0 normal, 1 reduced, 2 low), disturbances per hour. */
+    series?: BreathSeries;
+  };
   /** Seconds from the start of each snoring period, for the player. */
   periods: { start: number; end: number; band: 1 | 2 | 3 }[];
 };
@@ -145,6 +151,9 @@ export class SnoreDetector {
   /** Clock time the night began (ms), and where in the night the audio has got to (s). */
   readonly startedAtMs: number;
   private clockSec = 0;
+
+  /** Where in the night the audio has got to (s). */
+  get nowSec() { return this.clockSec; }
 
   constructor(sampleRate: number, startedAtMs: number) {
     this.sampleRate = sampleRate;
@@ -269,6 +278,28 @@ export class SnoreDetector {
 }
 
 /** Which snore-like sounds keep breathing time: runs of 3+, 2–10 s apart. */
+/**
+ * Pure: is the sleeper stirring right now? Used by the smart wake-up window.
+ * Looks at the last STIR_LOOK_SEC: rolling over, sitting up or talking makes sound
+ * that isn't the even rhythm of breathing or snoring. Stirring when, in that time,
+ * there's a sound longer than snoring ever lasts, or 3+ sounds (at least
+ * STIR_MIN_SOUND_SEC of sound) whose gaps aren't a breathing rhythm.
+ * Never run on a phone: every limit here is a starting point.
+ */
+const STIR_LOOK_SEC = 60;
+const STIR_MIN_SOUND_SEC = 2.5;
+export const isStirring = (sounds: Sound[], nowSec: number): boolean => {
+  const recent = sounds.filter((x) => x.end > nowSec - STIR_LOOK_SEC);
+  if (recent.some((x) => x.end - x.start > SNORE_MAX_SEC)) return true;
+  if (recent.length < 3) return false;
+  if (recent.reduce((t, x) => t + (x.end - x.start), 0) < STIR_MIN_SOUND_SEC) return false;
+  const gaps: number[] = [];
+  for (let i = 1; i < recent.length; i++) gaps.push(recent[i].start - recent[i - 1].start);
+  const m = medianOf(gaps);
+  const even = m !== null && m >= RHYTHM_MIN_SEC && m <= RHYTHM_MAX_SEC && gaps.filter((g) => Math.abs(g - m) <= m * 0.3).length >= gaps.length * 0.7;
+  return !even;
+};
+
 export const confirmSnores = (sounds: Sound[]): boolean[] => {
   const idx = sounds.map((s, i) => (s.snoreLike ? i : -1)).filter((i) => i >= 0);
   const out = sounds.map(() => false);
@@ -305,6 +336,7 @@ export const breathingFrom = (sounds: Sound[], snore: boolean[], monitoredSec: n
   // Interruptions: between two snores, 10–60 s of silence, ended by a louder sound.
   const idx = snore.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
   let interruptions = 0, pauseSec = 0;
+  const pauses: { start: number; end: number; confirmed: boolean }[] = [];
   for (let k = 1; k < idx.length; k++) {
     const a = sounds[idx[k - 1]], b = sounds[idx[k]];
     const silence = b.start - a.end;
@@ -313,11 +345,45 @@ export const breathingFrom = (sounds: Sound[], snore: boolean[], monitoredSec: n
     const ref = before.reduce((x, y) => x + y, 0) / before.length;
     // Nothing else heard in the silence (a sound in between means breathing went on, just quietly).
     const quiet = !sounds.some((s) => s.start > a.end && s.start < b.start);
-    if (quiet && b.peakDb >= ref + PAUSE_LOUDER_DB) { interruptions += 1; pauseSec += silence; }
+    if (!quiet) continue;
+    const confirmed = b.peakDb >= ref + PAUSE_LOUDER_DB;
+    pauses.push({ start: a.end, end: b.start, confirmed });
+    if (confirmed) { interruptions += 1; pauseSec += silence; }
   }
   const snoreSpan = idx.length ? sounds[idx[idx.length - 1]].end - sounds[idx[0]].start : 0;
   const steadyPct = monitoredSec > 0 && rateBrpm !== null ? Math.max(0, Math.min(100, Math.round(100 * (1 - pauseSec / Math.max(600, snoreSpan))))) : null;
-  return { rateBrpm, steadyPct, interruptions };
+  return { rateBrpm, steadyPct, interruptions, pauses };
+};
+
+/**
+ * Pure: breathing across the night, for the charts.
+ *  - rate: breaths a minute per 10 minutes, from rhythmic runs in that stretch (4+ gaps), else null.
+ *  - flow: per minute, -1 not heard, 2 low (a confirmed interruption), 1 reduced (a pause in the
+ *    breathing sounds without the louder breath after it), 0 normal.
+ *  - disturb: confirmed interruptions in each hour from the start of the night.
+ */
+export const breathingSeries = (sounds: Sound[], pauses: { start: number; end: number; confirmed: boolean }[], minutes: number, heardPerMinute: number[]): BreathSeries => {
+  const buckets = Math.ceil(minutes / 10);
+  const gapsIn: number[][] = Array.from({ length: buckets }, () => []);
+  let run: { at: number; gap: number }[] = [];
+  const flush = () => { if (run.length >= 4) for (const g of run) { const b = Math.floor(g.at / 600); if (b < buckets) gapsIn[b].push(g.gap); } run = []; };
+  for (let i = 1; i < sounds.length; i++) {
+    const g = sounds[i].start - sounds[i - 1].start;
+    if (g >= RHYTHM_MIN_SEC && g <= RHYTHM_MAX_SEC) run.push({ at: sounds[i].start, gap: g }); else flush();
+  }
+  flush();
+  const rate = gapsIn.map((g) => { if (g.length < 4) return null; const m = medianOf(g); return m ? round1(60 / m) : null; });
+  const flow: number[] = [];
+  for (let m = 0; m < minutes; m++) {
+    if ((heardPerMinute[m] ?? 0) < 20) { flow.push(-1); continue; }
+    const from = m * 60, to = from + 60;
+    const over = pauses.filter((p) => p.start < to && p.end > from);
+    flow.push(over.some((p) => p.confirmed) ? 2 : over.length ? 1 : 0);
+  }
+  const hours = Math.ceil(minutes / 60);
+  const disturb = new Array(hours).fill(0);
+  for (const p of pauses) if (p.confirmed) { const h = Math.floor(p.end / 3600); if (h < hours) disturb[h] += 1; }
+  return { rate, flow, disturb };
 };
 
 /** Pure: sounds → the morning report. */
@@ -406,7 +472,10 @@ export const buildReport = (sounds: Sound[], o: { startedAtMs: number; endedAtMs
     })),
     noiseMin: round1(noiseSec / 60),
     timeline: { band: tBand, db: tDb },
-    breathing: breathingFrom(sounds, snore, monitoredSec),
+    breathing: (() => {
+      const b = breathingFrom(sounds, snore, monitoredSec);
+      return { rateBrpm: b.rateBrpm, steadyPct: b.steadyPct, interruptions: b.interruptions, series: breathingSeries(sounds, b.pauses, minutes, o.heardPerMinute) };
+    })(),
     periods: periodBand.map((p) => ({ start: Math.round(p.start), end: Math.round(p.end), band: p.band })),
   };
 };

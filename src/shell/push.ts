@@ -18,6 +18,7 @@
 import Constants from 'expo-constants';
 import { requireOptionalNativeModule } from 'expo';
 import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
 import { MAIN_API_URL, MAIN_APP_URL } from './config';
@@ -100,7 +101,12 @@ export const forgetPush = async (sessionToken: string): Promise<void> => {
   await request(MAIN_API_URL, '/companion/devices', { method: 'DELETE', token: sessionToken, body: { token } }).catch(() => undefined);
 };
 
+/** Companion screens a reminder made on this phone may open (data.screen). */
+const SCREENS = ['/snoring'] as const;
+
 const openFrom = (data: unknown) => {
+  const screen = (data as { screen?: unknown } | null)?.screen;
+  if (typeof screen === 'string' && (SCREENS as readonly string[]).includes(screen)) { router.push(screen as (typeof SCREENS)[number]); return; }
   const open = (data as { open?: unknown } | null)?.open;
   // Only paths on the main app: never a link a notification could carry elsewhere.
   if (typeof open === 'string' && /^\/[A-Za-z0-9/?=&._-]*$/.test(open)) void Linking.openURL(new URL(open, MAIN_APP_URL).toString());
@@ -119,4 +125,42 @@ export const startPush = (): (() => void) => {
   }).catch(() => undefined);
   const sub = N.addNotificationResponseReceivedListener((r) => openFrom(r.notification.request.content.data));
   return () => sub.remove();
+};
+
+// ---------------------------------------------------------------------------
+// Reminders made on this phone (no server): a daily notification at a set time,
+// such as the Snoring Tracker's bedtime reminder. Needs the notification
+// permission only, not the push sign-up. Same build rule as above.
+// ---------------------------------------------------------------------------
+
+const reminderPref = (key: string) => `reminder.${key}`;
+
+/**
+ * Sets (or replaces) a daily reminder at "HH:MM". Asks for permission if it hasn't been asked.
+ * Returns 'unavailable' in a build without notifications, 'denied' if the member said no.
+ */
+export const setDailyReminder = async (key: string, hhmm: string, content: { title: string; body: string; screen: (typeof SCREENS)[number] }): Promise<'on' | 'denied' | 'unavailable'> => {
+  const N = notifications();
+  if (!N) return 'unavailable';
+  let p = await N.getPermissionsAsync();
+  if (!p.granted && p.canAskAgain) p = await N.requestPermissionsAsync();
+  if (!p.granted) return 'denied';
+  await cancelDailyReminder(key);
+  if (Platform.OS === 'android') {
+    await N.setNotificationChannelAsync('reminders', { name: 'Reminders', importance: N.AndroidImportance.DEFAULT });
+  }
+  const [hour, minute] = hhmm.split(':').map(Number);
+  const id = await N.scheduleNotificationAsync({
+    content: { title: content.title, body: content.body, data: { screen: content.screen } },
+    trigger: { type: N.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId: 'reminders' },
+  });
+  setShellPref(reminderPref(key), id);
+  return 'on';
+};
+
+export const cancelDailyReminder = async (key: string): Promise<void> => {
+  const N = notifications();
+  const id = getShellPref(reminderPref(key));
+  setShellPref(reminderPref(key), '');
+  if (N && id) await N.cancelScheduledNotificationAsync(id).catch(() => undefined);
 };

@@ -15,6 +15,11 @@ const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b
 const median = (xs: number[]) => { if (!xs.length) return null; const a = [...xs].sort((p, q) => p - q); const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
 
 export const indexOf = (n: LocalNight) => snoreIndex(n.report.intensityBands, n.report.monitoredMin);
+
+/** Snores an hour, and SnoreLab's scale (the same as the server's snoresPerHourLevel). */
+export const snoresPerHour = (n: LocalNight) => (n.report.monitoredMin >= 60 ? Math.round((n.report.eventCount / (n.report.monitoredMin / 60)) * 10) / 10 : null);
+export const SNORE_RATE_STOPS = [15, 60, 150];
+export const SNORE_RATE_WORDS = ['Minimal', 'Light', 'Moderate', 'Heavy'];
 /** The morning the night ended, in the phone's own time. */
 export const dayOf = (n: LocalNight) => { const d = new Date(n.report.endedAt); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -48,7 +53,11 @@ export const buckets = (nights: LocalNight[], by: By, filter: { kind: 'factor' |
     change: last?.index != null && prev?.index != null ? Math.round((last.index - prev.index) * 10) / 10 : null };
 };
 
-export type Insight = { kind: 'start' | 'trend' | 'factor' | 'remedy'; text: string; diff?: number };
+export type Insight = {
+  kind: 'start' | 'trend' | 'factor' | 'remedy'; text: string; diff?: number;
+  /** Factors and remedies: the label, and the change in Snore Index in % (negative = less snoring), as on the server. */
+  key?: string; label?: string; pct?: number | null; nightsWith?: number; nightsWithout?: number;
+};
 
 /** Plain sentences about the member's own nights. */
 export const insights = (nights: LocalNight[], labels: (kind: 'factor' | 'remedy', key: string) => string): Insight[] => {
@@ -62,7 +71,8 @@ export const insights = (nights: LocalNight[], labels: (kind: 'factor' | 'remedy
     const a = median(yes.map(indexOf)), b = median(no.map(indexOf));
     if (a === null || b === null || Math.abs(a - b) < 3) return;
     const pct = b > 0 ? Math.round((Math.abs(a - b) / b) * 100) : null;
-    out.push({ kind, diff: a - b, text: `On nights with ${labels(kind, key).toLowerCase()} your Snore Index was ${a > b ? 'higher' : 'lower'}${pct !== null && pct < 500 ? ` by about ${pct}%` : ''} (${Math.round(a)} vs ${Math.round(b)}).` });
+    out.push({ kind, diff: a - b, key, label: labels(kind, key), pct: pct !== null && pct < 500 ? (a > b ? pct : -pct) : null,
+      nightsWith: yes.length, nightsWithout: no.length, text: `On nights with ${labels(kind, key).toLowerCase()} your Snore Index was ${a > b ? 'higher' : 'lower'}${pct !== null && pct < 500 ? ` by about ${pct}%` : ''} (${Math.round(a)} vs ${Math.round(b)}).` });
   };
   const keysUsed = (kind: 'factor' | 'remedy') => [...new Set(usable.flatMap((n) => (kind === 'factor' ? n.factors : n.remedies)))];
   for (const k of keysUsed('factor')) compare('factor', k);

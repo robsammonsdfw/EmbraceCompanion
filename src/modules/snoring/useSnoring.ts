@@ -16,7 +16,7 @@ export const useSession = () => stateAt(useSyncExternalStore(subscribe, getVersi
 const KEY = 'snoring.plan2';
 // Recordings on by default (Rob, Dec 15 2026). Plans saved by 1.2.0 had clips: false as the default, so the
 // saved value is read under a new key and the old one ignored.
-const DEFAULT: NightPlan = { delayMin: 15, stopAfterHours: null, clips: true, sound: 'none', alarm: null, factors: [], remedies: [] };
+const DEFAULT: NightPlan = { delayMin: 15, stopAfterHours: null, clips: true, sound: 'none', alarm: null, smartWake: true, bedtimeReminder: null, factors: [], remedies: [] };
 
 const readPlan = (): NightPlan => {
   try { return { ...DEFAULT, ...(JSON.parse(getShellPref(KEY) || '{}') as Partial<NightPlan>) }; } catch { return DEFAULT; }

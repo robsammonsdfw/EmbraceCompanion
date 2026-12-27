@@ -85,7 +85,11 @@ export function SnoringLive() {
         <Text style={s.clock}>{waiting ? `${minsLeft} min` : hms(Math.max(0, (now - session.listeningFrom) / 1000))}</Text>
         <Text style={s.sub}>{session.stopAt ? `Stops on its own at ${new Date(session.stopAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Tap Stop when you get up.'}</Text>
         {waiting && session.plan.sound !== 'none' && <Text style={s.sub}>Playing {SOUNDS.find((x) => x.key === session.plan.sound)?.label.toLowerCase()}. It fades out when listening starts.</Text>}
-        {session.alarmAt && <Text style={s.sub}>Alarm at {new Date(session.alarmAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</Text>}
+        {session.alarmAt && (
+          <Text style={s.sub}>{session.plan.smartWake
+            ? `Wake between ${new Date(session.alarmAt - 30 * 60_000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} and ${new Date(session.alarmAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+            : `Alarm at ${new Date(session.alarmAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}</Text>
+        )}
         {session.plan.remedies.includes('zquiet') && <Text style={s.sub}>Wearing ZQuiet tonight</Text>}
         {session.plan.clips && <Text style={s.sub}>{session.clips} recording{session.clips === 1 ? '' : 's'} kept on this phone</Text>}
       </View>

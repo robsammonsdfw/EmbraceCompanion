@@ -83,6 +83,14 @@ never hand-edit `ios/` or `android/`.
   minute timeline and breathing (rate, interruptions). Recordings are **on by default** (Rob), 8 kHz, phone only, 7 days.
   Breathing is shown in words only; the per-hour count goes to the team for referrals. Spec: EmbraceMacro
   `docs/SNORING_TRACKER_V2.md`.
+- **v3 (Dec 26 2026, SnoreLab/SleepWatch charts).** Detector `acoustic-3` adds `breathing.series` (rate per 10 min, a band
+  per minute, interruptions per hour); `charts.tsx` draws them with Views (no chart library). Summary: snores an hour on the
+  Minimal/Light/Moderate/Heavy scale (15/60/150, same as the server). Body: heart rate and oxygen through the night and the
+  night-time dip (from the server). Insights: ranked bars. **Smart wake-up** (on by default): in the 30 min before the
+  alarm it rings at the first stirring (`isStirring`, pure, in check:snore), never later than the alarm. Watch sleep stages
+  can't drive it: they only sync after waking. **Bedtime reminder**: a daily notification made on the phone
+  (`setDailyReminder` in `src/shell/push.ts`, builds 1.3.0+). **Tip of the day** from approved Learn articles. The overview
+  is in the main app; every night stays one tap away there. None of it needs a new build.
 
 ## Where members came from (launch Phase 2)
 - **The spec:** `claude/LAUNCH_PHASE2_SPEC.md`. **What was built:** `docs/LAUNCH_PHASE2.md`. Both are in EmbraceMacro.

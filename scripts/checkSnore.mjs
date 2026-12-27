@@ -12,7 +12,7 @@
 // Plain JavaScript, run by Node alone (22.6 or newer reads the .ts file).
 // ============================================================================
 
-import { SnoreDetector, confirmSnores, snoreIndex, breathingWord } from '../src/modules/snoring/detector.ts';
+import { SnoreDetector, confirmSnores, snoreIndex, breathingWord, isStirring } from '../src/modules/snoring/detector.ts';
 
 const SR = 16000;
 let pass = 0, fail = 0;
@@ -127,6 +127,10 @@ const run = (samples, startMs = Date.UTC(2026, 11, 15, 6, 0, 0)) => {
   ok(report.periods.length === 1 && report.periods[0].start >= 239 && report.periods[0].start <= 241, 'one period for the player, at 4 min');
   ok(snoreIndex({ light: 60, loud: 30, very_loud: 10 }, 480) === 31 && snoreIndex({ light: 1, loud: 0, very_loud: 0 }, 0) === 0, 'Snore Index matches the server');
   ok(breathingWord(0, 480) === 'Steady' && breathingWord(60, 480) === 'Some interruptions' && breathingWord(200, 480) === 'Many interruptions' && breathingWord(3, 30) === null, 'breathing words');
+  const ser = report.breathing.series;
+  ok(ser && ser.rate.length === 1 && ser.rate[0] !== null && Math.abs(ser.rate[0] - 15) <= 1, `acoustic-3: rate per 10 minutes about 15 (got ${ser?.rate})`);
+  ok(ser && ser.flow.length === 10 && ser.flow.every((x) => x === 0), `acoustic-3: steady snoring is normal breathing every minute (got ${ser?.flow})`);
+  ok(ser && ser.disturb.length === 1 && ser.disturb[0] === 0, 'acoustic-3: no disturbances in the hour');
 }
 
 // 9. Snoring with silences of 20 s ended by a louder snore: counted as interruptions.
@@ -141,6 +145,20 @@ const run = (samples, startMs = Date.UTC(2026, 11, 15, 6, 0, 0)) => {
   const { report } = run(night(Math.ceil(t + 30), (x) => times.reduce((s, at) => s + snore(x, at, loud.has(at) ? 0.3 : 0.06), 0)));
   ok(report.breathing.interruptions >= 5 && report.breathing.interruptions <= 6, `interruptions found (got ${report.breathing.interruptions} of 6)`);
   ok(report.breathing.steadyPct !== null && report.breathing.steadyPct < 100, `steady share below 100% (got ${report.breathing.steadyPct})`);
+  const ser = report.breathing.series;
+  ok(ser && ser.disturb.reduce((a, b) => a + b, 0) === report.breathing.interruptions, `acoustic-3: disturbances per hour add up to the interruptions (got ${ser?.disturb})`);
+  ok(ser && ser.flow.filter((x) => x === 2).length >= 5, `acoustic-3: minutes with an interruption marked low (got ${ser?.flow})`);
+}
+
+// 9b. Smart wake-up: steady snoring isn't stirring; irregular sounds or a long one are.
+{
+  const snd = (start, len = 1) => ({ start, end: start + len, meanDb: 10, peakDb: 14, lowRatio: 0.7, centroid: 400 });
+  const steady = []; for (let t = 0; t < 120; t += 4) steady.push(snd(t, 1.2));
+  ok(!isStirring(steady, 120), 'steady snoring: not stirring');
+  ok(!isStirring([], 120) && !isStirring([snd(100, 0.5)], 120), 'quiet, or one small sound: not stirring');
+  ok(isStirring([snd(70, 0.8), snd(71.5, 1.2), snd(90, 0.6), snd(113, 1)], 120), 'irregular rustling: stirring');
+  ok(isStirring([snd(100, 7)], 120), 'one long sound (talking, sitting up): stirring');
+  ok(!isStirring([snd(10, 7)], 120), 'a long sound over a minute ago: not stirring now');
 }
 
 // 10. A gap in the recording shows as "not heard" minutes in the timeline.

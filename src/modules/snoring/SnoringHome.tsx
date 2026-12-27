@@ -13,17 +13,18 @@ import { AudioManager } from 'react-native-audio-api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MAIN_APP_URL } from '@/shell/config';
+import { cancelDailyReminder, setDailyReminder } from '@/shell/push';
 import { PermissionCard } from '@/shell/PermissionCard';
 import { font, radius, themed, useTheme } from '@/shell/theme';
 import { Body, Button, Card, GradientCard, Ionicons, Label, ListRow, Segmented, Title, type IconName } from '@/shell/ui';
 
 import { KEEP_DAYS, MAX_CLIPS } from './clips';
-import { LearnTab } from './Learn';
+import { LearnTab, TipOfTheDay } from './Learn';
 import { CheckIn, DISCLAIMER, NightView } from './NightView';
 import { deleteLocalNight, pruneClips, useNights } from './nights';
 import { labelFor, useCustomOptions } from './options';
 import { summarize, TabBar, type Tab } from './parts';
-import { clearError, startNight } from './session';
+import { clearError, SMART_WINDOW_MIN, startNight } from './session';
 import { SOUNDS } from './sounds';
 import { TrendsTab } from './TrendsTab';
 import { usePlan, useSeen, useSession } from './useSnoring';
@@ -47,6 +48,7 @@ const useStyles = themed((t) => StyleSheet.create({
 }));
 
 const ALARMS = ['off', '05:30', '06:00', '06:30', '07:00', '07:30', '08:00', '08:30', '09:00'];
+const BEDTIMES = ['off', '21:30', '22:00', '22:30', '23:00', '23:30', '00:00'];
 const clockLabel = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 
 function Tile({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
@@ -102,7 +104,11 @@ function RecordTab({ onTab }: { onTab: (t: Tab) => void }) {
               return <Button key={a} kind={on ? 'primary' : 'secondary'} title={a === 'off' ? 'Off' : clockLabel(a)} style={{ minWidth: 90 }} onPress={() => { update({ alarm: a === 'off' ? null : a }); setAlarmOpen(false); }} />;
             })}
           </View>
-          <Body muted>A gentle chime at that time stops the recording. Keep your phone’s volume up and leave the Companion running.</Body>
+          <Label>Smart wake-up</Label>
+          <Segmented options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={plan.smartWake ? 'on' : 'off'} onChange={(v) => update({ smartWake: v === 'on' })} />
+          <Body muted>{plan.smartWake
+            ? `In the ${SMART_WINDOW_MIN} minutes before your alarm, it rings as soon as it hears you stir (turning over, moving), when sleep is lighter and waking is easier. Never later than your alarm time.`
+            : 'A gentle chime at that time stops the recording.'} Keep your phone’s volume up and leave the Companion running.</Body>
         </Card>
       )}
 
@@ -144,6 +150,8 @@ function RecordTab({ onTab }: { onTab: (t: Tab) => void }) {
         </Card>
       )}
 
+      <TipOfTheDay />
+
       {understood && micOk && (
         <>
           <View style={{ gap: 6 }}>
@@ -184,8 +192,25 @@ function SettingsTab() {
   const [plan, update] = usePlan();
   const nights = useNights();
   const [checkin, setCheckin] = useState(false);
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
+  const setReminder = async (v: string) => {
+    setReminderNote(null);
+    if (v === 'off') { await cancelDailyReminder('snoring.bedtime'); update({ bedtimeReminder: null }); return; }
+    const r = await setDailyReminder('snoring.bedtime', v, { title: 'Time to start your snoring recording', body: 'Plug in your phone, put it by the bed and tap Start.', screen: '/snoring' }).catch(() => 'unavailable' as const);
+    if (r === 'on') update({ bedtimeReminder: v });
+    else setReminderNote(r === 'denied' ? 'Notifications are off for the Companion. You can allow them in your phone’s Settings.' : 'Update the Companion app to get reminders.');
+  };
   return (
     <>
+      <Card>
+        <Label>Bedtime reminder</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {BEDTIMES.map((b) => (
+            <Button key={b} kind={(plan.bedtimeReminder ?? 'off') === b ? 'primary' : 'secondary'} title={b === 'off' ? 'Off' : clockLabel(b)} style={{ minWidth: 90 }} onPress={() => void setReminder(b)} />
+          ))}
+        </View>
+        <Body muted>{reminderNote ?? 'A notification each evening to start tonight’s recording. Made on this phone; nothing is sent.'}</Body>
+      </Card>
       <Card>
         <Label>Recordings of your snores</Label>
         <Segmented options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={plan.clips ? 'on' : 'off'} onChange={(v) => update({ clips: v === 'on' })} />
