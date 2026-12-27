@@ -15,9 +15,15 @@
 // ============================================================================
 
 import { NativeModules } from 'react-native';
-import { configure, SMWorkoutLibrary, startAssessment } from '@sency/react-native-smkit-ui';
+import {
+  addDiagnosticsListener, configure, isNetworkError, setAllowAudioMixing, setDiagnosticsEnabled,
+  setPlayBodyCalibrationAudio, setPlayPhoneCalibrationAudio, setShowExternalAudioControl, SMWorkoutLibrary, startAssessment,
+  type DiagnosticEvent,
+} from '@sency/react-native-smkit-ui';
 
+import { TEST_BUILD } from '@/shell/build';
 import { SENCY_AUTH_KEY } from '@/shell/config';
+import { restoreAudio } from '@/shell/speech';
 
 /** Sency's ready-made assessments. Advanced MSK Health is the 360 body one. */
 export type CheckKind = 'body360' | 'fitness' | 'strength' | 'cardio';
@@ -43,6 +49,33 @@ export const sencyAvailability = (): Availability => {
 };
 
 let preparing: Promise<void> | null = null;
+
+/**
+ * Sency's settings, before every check (Dec 27 2026: the first iPhone test had the skeleton
+ * but no voice and no instructions, on 2.4.4):
+ *  - the spoken instructions while the member places the phone and steps into view
+ *    (both off unless set; with them off, a member not fully in view gets no word of it);
+ *  - audio mixing, as Sency's own demo has it;
+ *  - Sency's in-session button for where the sound plays.
+ * A setter this build's Sency doesn't have is skipped.
+ */
+const quietly = async (set: () => Promise<unknown>) => { try { await set(); } catch { /* not in this build */ } };
+const applySettings = async () => {
+  await Promise.all([
+    quietly(() => setPlayPhoneCalibrationAudio(true)), quietly(() => setPlayBodyCalibrationAudio(true)),
+    quietly(() => setAllowAudioMixing(true)), quietly(() => setShowExternalAudioControl(true)),
+  ]);
+};
+
+/**
+ * Test builds keep Sency's own diagnostics for the last check (what it downloaded, what failed),
+ * shown under the result for sending to Sency. Phone only; nothing is sent anywhere.
+ */
+let diagnostics: string[] = [];
+export const lastDiagnostics = () => diagnostics;
+const describe = (e: DiagnosticEvent) => ('stage' in e
+  ? `${e.stage}: ${e.status}${e.code ? ` (${e.code})` : ''}`
+  : `${e.severity} ${e.category}/${e.name}: ${e.message}${e.errorCode != null ? ` [${e.errorDomain ?? ''} ${e.errorCode}]` : ''}`);
 
 /** Once per launch. A failure is forgotten, so the next call tries again. */
 export const prepare = (): Promise<void> => {
@@ -99,9 +132,19 @@ export const readSummary = (raw: string, finished: boolean): CheckResult => {
  * score it, Sency's own screen asks.
  */
 export const runCheck = async (kind: CheckKind): Promise<CheckResult> => {
-  await prepare();
-  const r = await startAssessment(TYPE[kind], true, null, false, '', null);
-  return readSummary(typeof r?.summary === 'string' ? r.summary : '', !!r?.didFinish);
+  diagnostics = [];
+  const sub = TEST_BUILD ? addDiagnosticsListener((e) => { diagnostics = [...diagnostics.slice(-39), describe(e)]; }) : null;
+  try {
+    if (TEST_BUILD) await quietly(() => setDiagnosticsEnabled(true));
+    await prepare();
+    await applySettings();
+    // Normal phone audio, in case a recording left iPhone's quiet "measurement" mode on.
+    await restoreAudio().catch(() => undefined);
+    const r = await startAssessment(TYPE[kind], true, null, false, '', null);
+    return readSummary(typeof r?.summary === 'string' ? r.summary : '', !!r?.didFinish);
+  } finally {
+    sub?.remove();
+  }
 };
 
 /** A message a member can act on, from whatever the SDK threw. */
@@ -109,6 +152,7 @@ export const problemText = (e: unknown): string => {
   const code = text(record(e).code);
   const message = text(record(e).message) || (typeof e === 'string' ? e : '');
   if (code === 'E_SESSION_BUSY') return 'A check is already open. Close it, then try again.';
+  if (isNetworkError(e)) return 'The check’s videos and voice couldn’t download. Check your connection and start again; what has downloaded is kept.';
   if (/network|internet|offline|timed out|connection/i.test(message)) {
     return 'Couldn’t reach the movement check service. Check your connection and try again.';
   }

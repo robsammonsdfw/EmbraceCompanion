@@ -3,6 +3,7 @@
 // plugin in app.config.js) and lowers the member's music while speaking.
 
 import { setAudioModeAsync } from 'expo-audio';
+import { AudioManager } from 'react-native-audio-api';
 import * as Speech from 'expo-speech';
 
 let prepared: Promise<void> | null = null;
@@ -25,6 +26,15 @@ export const prepareAudio = () => {
  */
 export const restoreAudio = async () => {
   prepared = null;
+  // The microphone (micListen.ts, the Snoring Tracker) sets iPhone's "measurement" mode,
+  // which makes everything played afterwards very quiet. expo-audio below changes the
+  // category but never the mode, so put the mode back to normal first.
+  try {
+    // Mixing, and switched off again straight away, so the member's music isn't lowered.
+    AudioManager.setSystemOptions({ ios: { category: 'playback', mode: 'default', options: ['mixWithOthers'] } });
+    await AudioManager.setAudioSessionActivity(true);
+    await AudioManager.setAudioSessionActivity(false);
+  } catch { /* nothing to undo */ }
   await prepareAudio();
 };
 

@@ -22,7 +22,7 @@ import { hasCamera } from '@/shell/permissions';
 import { font, themed, useTheme } from '@/shell/theme';
 import { Body, Button, Card, GradientCard, Label, ListRow, Screen, Title } from '@/shell/ui';
 
-import { isCheckKind, prepare, problemText, runCheck, sencyAvailability, type CheckKind, type CheckResult } from './sency';
+import { isCheckKind, lastDiagnostics, prepare, problemText, runCheck, sencyAvailability, type CheckKind, type CheckResult } from './sency';
 import { lastCheck, saveCheck, type SavedCheck } from './store';
 
 const COPY: Record<CheckKind, { title: string; note: string; minutes: string }> = {
@@ -100,6 +100,7 @@ export default function MskScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<CheckResult | null>(null);
   const [last, setLast] = useState<SavedCheck | null>(null);
+  const [diag, setDiag] = useState<string[]>([]);
 
   // Sign the SDK in and fetch its models while the member reads the screen.
   useEffect(() => {
@@ -121,6 +122,7 @@ export default function MskScreen() {
     } catch (e) {
       setProblem(problemText(e));
     } finally {
+      setDiag(lastDiagnostics());
       setBusy(false);
     }
   };
@@ -187,6 +189,12 @@ export default function MskScreen() {
           <Body>{problem}</Body>
         </Card>
       )}
+      {TEST_BUILD && diag.length > 0 && (
+        <Card>
+          <Label>Test build: Sency diagnostics</Label>
+          <Text selectable style={s.small}>{diag.join('\n')}</Text>
+        </Card>
+      )}
 
       {askCamera
         ? <PermissionCard kind="movement" onReady={() => { setAskCamera(false); void open(); }} />
@@ -198,7 +206,7 @@ export default function MskScreen() {
         <ListRow icon="phone-portrait-outline" title="Stand your phone up" sub="Lean it upright against something steady, on the floor or a low table" />
         <ListRow icon="resize-outline" tint={t.sky} title="Step back" sub="Until your whole body is in view, head to feet" />
         <ListRow icon="sunny-outline" tint={t.amber} title="Face the light" sub="Light in front of you, not behind" />
-        <ListRow icon="volume-high-outline" tint={t.green} title="Turn the sound up" sub="A voice guides you through each movement" last />
+        <ListRow icon="volume-high-outline" tint={t.green} title="Turn the sound up" sub="A voice tells you where to stand, then guides you through each movement" last />
       </Card>
 
       {last && !result?.finished && (

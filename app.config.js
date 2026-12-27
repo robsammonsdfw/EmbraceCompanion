@@ -46,7 +46,7 @@ const config = {
   owner: 'rsammons',
   name: 'EmbraceHealthAI Companion',
   slug: 'embracehealthai-companion',
-  version: '1.3.0',
+  version: '1.4.0',
   orientation: 'portrait',
   // A phone app only. Without this line Expo counts the web as a platform too,
   // and `eas update` (which publishes for every platform) stops with "you're
