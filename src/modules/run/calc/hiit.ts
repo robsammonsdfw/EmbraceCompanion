@@ -1,4 +1,4 @@
-// Copied from iStride (TempoRun services/hiit.ts, commit ea7c71d). The live numbers must match the
+// Copied from iStride (TempoRun services/hiit.ts, commit 10e10e9). The live numbers must match the
 // web dashboard, so keep this identical to that file: change it there first.
 
 /**
@@ -19,6 +19,14 @@ export interface HiitPlan {
   restLabel: 'Walk' | 'Jog';
   /** No timer: the runner taps to switch between sprint and recovery. */
   manual?: boolean;
+  /**
+   * A workout from the member's coach (services/coachWorkout.ts): what the hard
+   * part is called on screen and by the coach ("Tempo", "Race pace", "Run"),
+   * and what to aim for, in the member's units ("7:45 to 8:05 a mile").
+   * Without them it's a sprint, as before.
+   */
+  workLabel?: string;
+  workAim?: string;
 }
 
 export const HIIT_PRESETS: HiitPlan[] = [
@@ -37,7 +45,7 @@ export const hiitPhases = (p: HiitPlan): HiitPhase[] => {
   const out: HiitPhase[] = [];
   if (p.warmupSecs > 0) out.push({ kind: 'warmup', secs: p.warmupSecs, round: 0, label: 'Warm-up' });
   for (let r = 1; r <= p.rounds; r++) {
-    out.push({ kind: 'work', secs: p.workSecs, round: r, label: 'Sprint' });
+    out.push({ kind: 'work', secs: p.workSecs, round: r, label: p.workLabel || 'Sprint' });
     // No recovery after the last sprint: the cool-down is the recovery.
     if (r < p.rounds || p.cooldownSecs === 0) out.push({ kind: 'rest', secs: p.restSecs, round: r, label: p.restLabel });
   }
@@ -64,13 +72,25 @@ const secsWords = (s: number) => (s >= 60 && s % 60 === 0 ? `${s / 60} minute${s
 /** What the coach says as a phase starts. */
 export const hiitCue = (ph: HiitPhase | null, plan: HiitPlan): string => {
   if (!ph) return 'Workout complete. Nice work. Keep moving easy, or finish when you are ready.';
+  if (plan.workLabel) {
+    if (ph.kind === 'warmup') return `${plan.name}. ${secsWords(ph.secs)} easy to warm up.`;
+    if (ph.kind === 'cooldown') return `That's the hard part done. ${secsWords(ph.secs)} easy to cool down.`;
+    if (ph.kind === 'work') return `${plan.workLabel} ${ph.round}${ph.round === plan.rounds ? ', last one' : ` of ${plan.rounds}`}. ${secsWords(ph.secs)}${plan.workAim ? `, about ${plan.workAim}` : ''}.`;
+    return `${ph.label}. ${secsWords(ph.secs)} easy.`;
+  }
   if (ph.kind === 'warmup') return `HIIT, ${plan.rounds} sprints. ${secsWords(ph.secs)} easy to warm up.`;
   if (ph.kind === 'cooldown') return `Sprints done. ${secsWords(ph.secs)} easy to cool down.`;
   if (ph.kind === 'work') return `Sprint ${ph.round}${ph.round === plan.rounds ? ', last one' : ` of ${plan.rounds}`}. Go! ${secsWords(ph.secs)}.`;
   return `${ph.label}. ${secsWords(ph.secs)} to recover.`;
 };
 
+const short = (s: number) => (s % 60 === 0 ? `${s / 60} min` : `${s}s`);
+/** What one hard part is called, for counts and tiles: "sprint", "tempo", "run". */
+export const hiitWork = (p: HiitPlan | null | undefined) => p?.workLabel || 'Sprint';
+
 export const hiitPlanSummary = (p: HiitPlan) =>
-  p.manual ? 'You tap to switch between sprint and recovery.'
+  p.workLabel ? `${p.rounds} × ${short(p.workSecs)} ${p.workLabel.toLowerCase()}${p.workAim ? ` at ${p.workAim}` : ''} / ${short(p.restSecs)} ${p.restLabel.toLowerCase()}` +
+    `${p.warmupSecs ? ` · ${Math.round(p.warmupSecs / 60)} min warm-up` : ''}${p.cooldownSecs ? ` · ${Math.round(p.cooldownSecs / 60)} min cool-down` : ''}`
+  : p.manual ? 'You tap to switch between sprint and recovery.'
   : `${p.rounds} × ${p.workSecs}s sprint / ${p.restSecs}s ${p.restLabel.toLowerCase()}` +
     `${p.warmupSecs ? ` · ${Math.round(p.warmupSecs / 60)} min warm-up` : ''}${p.cooldownSecs ? ` · ${Math.round(p.cooldownSecs / 60)} min cool-down` : ''}`;

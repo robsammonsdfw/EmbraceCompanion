@@ -705,12 +705,14 @@ export const HiitDash: React.FC<DashProps> = ({ e, setup, line, now }) => {
       <Panel style={{ backgroundColor: bg, alignItems: 'center' }}>
         <Text style={[s.tileLabel, { color: onCardSoft, letterSpacing: 2 }]}>
           {manual ? (e.hiitManual ? `Round ${e.hiitManual.round}` : 'Tap to start your first sprint')
-            : phase?.round ? `Round ${phase.round} of ${plan.rounds}` : at?.index === -1 ? 'Workout complete' : `${plan.rounds} ${plan.rounds === 1 ? 'sprint' : 'sprints'}`}
+            : phase?.round ? `Round ${phase.round} of ${plan.rounds}` : at?.index === -1 ? 'Workout complete' : plan.workLabel ? plan.name : `${plan.rounds} ${plan.rounds === 1 ? 'sprint' : 'sprints'}`}
         </Text>
         <Text style={{ color: onCard, fontFamily: font.display, fontSize: 60, lineHeight: 64, textTransform: 'uppercase' }} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
         <Text style={[s.big, { fontSize: 110, lineHeight: 116, letterSpacing: 0, color: onCard }]}>
           {manual ? clockOf(phaseSecs) : at && at.index >= 0 ? clockOf(at.remaining) : clockOf(0)}
         </Text>
+        {/* From the member's coach: what to aim for, in their units. */}
+        {isWork && plan.workAim && <Text style={{ color: onCard, fontFamily: font.title, fontSize: 20, textAlign: 'center' }}>Aim for {plan.workAim}</Text>}
         {!manual && phase && (
           <View style={[s.bar, vivid && { backgroundColor: 'rgba(255,255,255,0.2)' }]}><View style={[s.barFill, { width: `${Math.min(100, (phaseSecs / phase.secs) * 100)}%`, backgroundColor: onCard }]} /></View>
         )}
@@ -737,9 +739,10 @@ export const HiitDash: React.FC<DashProps> = ({ e, setup, line, now }) => {
       <Help id="exercise.live.tiles">
       <Row>
         <Tile label="Speed" accent={ink.orange} value={formatSpeed(shownSpeed(e), u)} sub={speedUnit(u).toLowerCase()} />
-        <Tile label={isWork ? 'Sprint top' : 'Best sprint'} accent={ink.orange} color={ink.amber}
-          value={isWork ? formatSpeed(e.hiit.maxSpeed, u) : sprints.length ? formatSpeed(Math.max(...sprints.map((x) => x.maxSpeed)), u) : '--'} sub={speedUnit(u).toLowerCase()} />
-        <Tile label="Sprints" accent={ink.orange} value={`${sprints.length}${manual ? '' : `/${plan.rounds}`}`} sub="done" />
+        {plan.workLabel ? <Tile label="Pace" accent={ink.orange} color={ink.amber} value={calculatePace(shownSpeed(e), u, paceMax(e))} sub={`/${distUnit(u)}`} />
+          : <Tile label={isWork ? 'Sprint top' : 'Best sprint'} accent={ink.orange} color={ink.amber}
+            value={isWork ? formatSpeed(e.hiit.maxSpeed, u) : sprints.length ? formatSpeed(Math.max(...sprints.map((x) => x.maxSpeed)), u) : '--'} sub={speedUnit(u).toLowerCase()} />}
+        <Tile label={plan.workLabel ? 'Rounds' : 'Sprints'} accent={ink.orange} value={`${sprints.length}${manual ? '' : `/${plan.rounds}`}`} sub="done" />
         <Tile label="kcal" accent={ink.orange} value={kcal(e)} sub="burned" />
       </Row>
       </Help>

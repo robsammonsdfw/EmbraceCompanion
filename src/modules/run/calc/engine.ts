@@ -303,7 +303,7 @@ export class RunEngine {
         const p = this.hiitPlan;
         const last = ph?.kind === 'work' && ph.round === p.rounds;
         this.say(`rounds-${t}`, t + 1500,
-          `${p.rounds} ${p.rounds === 1 ? 'sprint' : 'sprints'}.${last ? ' This is your last one.' : ph?.kind === 'cooldown' ? '' : ` ${p.rounds - (ph?.round ?? 0)} to go after this.`}`,
+          `${p.rounds} ${p.workLabel ? (p.rounds === 1 ? 'round' : 'rounds') : p.rounds === 1 ? 'sprint' : 'sprints'}.${last ? ' This is your last one.' : ph?.kind === 'cooldown' ? '' : ` ${p.rounds - (ph?.round ?? 0)} to go after this.`}`,
           'rounds');
         return;
       }

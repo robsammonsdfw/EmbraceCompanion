@@ -46,6 +46,13 @@ never hand-edit `ios/` or `android/`.
   demo app runs this package on React Native's old architecture, which this app doesn't have. The
   first build on Expo's servers is the test.
 
+## Workouts from the coach (Dec 29 2026)
+- **What it is.** iStride starts a session from the member's coach (My Program) with an interval plan whose hard part has
+  a name and a pace: `workLabel` ("Tempo", "Race pace", "Run") and `workAim` ("7:47 to 8:00 a mile") in
+  `src/modules/run/calc/hiit.ts`. The voice, the interval card and the tiles use them; without them it's a sprint, as before.
+- **Keep `calc/hiit.ts` identical to TempoRun's** `services/hiit.ts`: change it there first.
+- **No new build.** It arrives as an update. An older version calls every hard part "Sprint".
+
 ## HRV check (the phone's camera)
 - **What it is.** `https://go.embracehealth.ai/hrv` opens `src/shell/HrvCheck.tsx`: one minute with
   a fingertip over the back camera and its light. It measures HRV (RMSSD) and resting heart rate
