@@ -21,7 +21,7 @@ import { Body, Button, Card, GradientCard, Ionicons, Label, ListRow, Segmented, 
 import { KEEP_DAYS, MAX_CLIPS } from './clips';
 import { LearnTab, TipOfTheDay } from './Learn';
 import { CheckIn, DISCLAIMER, NightView } from './NightView';
-import { deleteLocalNight, pruneClips, useNights } from './nights';
+import { bringInAccountNights, deleteLocalNight, pruneClips, useNights } from './nights';
 import { labelFor, useCustomOptions } from './options';
 import { summarize, TabBar, type Tab } from './parts';
 import { clearError, SMART_WINDOW_MIN, startNight } from './session';
@@ -242,7 +242,8 @@ export function SnoringHome() {
   const { refresh } = useCustomOptions();
 
   // Recordings older than seven days go when the tracker opens; the member's own factors and remedies are refreshed.
-  useEffect(() => { pruneClips(); void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nights already in the member's account show here too (a new phone, a reinstall).
+  useEffect(() => { pruneClips(); void refresh(); void bringInAccountNights().catch(() => undefined); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A night already recording (or the alarm ringing): go straight to it.
   useEffect(() => { if (session.phase === 'recording' || session.phase === 'alarm') router.replace('/snoring/live'); }, [session.phase]);
 

@@ -93,6 +93,10 @@ never hand-edit `ios/` or `android/`.
   minute timeline and breathing (rate, interruptions). Recordings are **on by default** (Rob), 8 kHz, phone only, 7 days.
   Breathing is shown in words only; the per-hour count goes to the team for referrals. Spec: EmbraceMacro
   `docs/SNORING_TRACKER_V2.md`.
+- **Nights from the account (Dec 30 2026).** When the tracker opens, `bringInAccountNights` (`nights.ts`) adds the nights in the member's
+  account that this phone doesn't have (a new phone, a reinstall, the demo accounts). Never uploads, never changes a night recorded here;
+  a copy goes when its night is deleted from the account. Each night carries its `owner`, so a second member on the same phone doesn't see
+  the first one's. Recordings stay on the phone that made them. No new build.
 - **v3 (Dec 26 2026, SnoreLab/SleepWatch charts).** Detector `acoustic-3` adds `breathing.series` (rate per 10 min, a band
   per minute, interruptions per hour); `charts.tsx` draws them with Views (no chart library). Summary: snores an hour on the
   Minimal/Light/Moderate/Heavy scale (15/60/150, same as the server). Body: heart rate and oxygen through the night and the
